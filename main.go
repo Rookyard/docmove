@@ -25,19 +25,25 @@ var version = "dev"
 const usage = `Usage:
   docmove --version
   docmove extract  [--root DIR] [--dry-run | --apply] FILE.md#heading NEW.md
-  docmove refactor [--root DIR] [--dry-run | --apply]
+  docmove refactor [--root DIR] [--dry-run | --apply] [--auto]
+  docmove relocate [--root DIR] [--dry-run | --apply] FILE.md#heading DEST.md
+  docmove merge    [--root DIR] [--dry-run | --apply] SOURCE.md [SOURCE.md ...] DEST.md
+  docmove autolink [--root DIR] [--dry-run | --apply]
 
   docmove move     [--root DIR] [--dry-run | --apply] [--redirects FILE.json] SOURCE DEST
   docmove check    [--root DIR] [--changed [--base REF]]
   docmove plan     [--root DIR] [--file PLAN.json [--apply]]
 
-Extract moves a section you choose. Refactor finds one standalone README section.
+Extract moves a section to a new file. Relocate appends it to an existing file.
+Merge combines whole Markdown files. Refactor suggests a README cleanup.
 Move updates Markdown links and MkDocs navigation. Check reports broken local links.
 Plan prints editable JSON; --file previews the enabled moves together.
 Nothing is written without --apply. --root defaults to the current directory.
 `
 
 type command struct {
+	verb                     string
+	sources                  []string
 	root, source, slug, dest string
 	apply, auto              bool
 }
@@ -54,7 +60,7 @@ func run(args []string, stdout, stderr io.Writer, plan extractor) int {
 		return 0
 	}
 	if len(args) == 0 || (len(args) == 1 && helpFlag(args[0])) ||
-		(len(args) == 2 && (args[0] == "extract" || args[0] == "refactor") && helpFlag(args[1])) {
+		(len(args) == 2 && (args[0] == "extract" || args[0] == "refactor" || args[0] == "relocate" || args[0] == "merge") && helpFlag(args[1])) {
 		fmt.Fprint(stdout, usage)
 		return 0
 	}
@@ -66,6 +72,12 @@ func run(args []string, stdout, stderr io.Writer, plan extractor) int {
 		return runCheck(args[1:], stdout, stderr)
 	case "plan":
 		return runPlan(args[1:], stdout, stderr)
+	case "autolink":
+		return runAutolink(args[1:], stdout, stderr)
+	case "refactor":
+		if options, auto := takeAutoFlag(args[1:]); auto {
+			return runAutoRefactor(options, stdout, stderr)
+		}
 	}
 
 	cmd, err := parse(args)
@@ -87,10 +99,16 @@ func helpFlag(s string) bool {
 
 func parse(args []string) (command, error) {
 	cmd := command{root: "."}
-	if len(args) == 0 || (args[0] != "extract" && args[0] != "refactor") {
-		return cmd, fmt.Errorf("unknown command %q", args[0])
+	if len(args) == 0 {
+		return cmd, errors.New("expected a command")
 	}
-	cmd.auto = args[0] == "refactor"
+	cmd.verb = args[0]
+	switch cmd.verb {
+	case "extract", "refactor", "relocate", "merge":
+	default:
+		return cmd, fmt.Errorf("unknown command %q", cmd.verb)
+	}
+	cmd.auto = cmd.verb == "refactor"
 
 	var paths []string
 	var dry, positional bool
@@ -132,7 +150,17 @@ func parse(args []string) (command, error) {
 		}
 		return cmd, nil
 	}
+	if cmd.verb == "merge" {
+		if len(paths) < 2 {
+			return cmd, errors.New("expected one or more source files followed by a Markdown destination")
+		}
+		cmd.sources, cmd.dest = paths[:len(paths)-1], paths[len(paths)-1]
+		return cmd, distinctDocs(paths)
+	}
 	if len(paths) != 2 {
+		if cmd.verb == "relocate" {
+			return cmd, errors.New("expected a source section and an existing Markdown path")
+		}
 		return cmd, errors.New("expected a source section and a new Markdown path")
 	}
 	sep := strings.LastIndexByte(paths[0], '#')
@@ -144,6 +172,9 @@ func parse(args []string) (command, error) {
 	cmd.slug, err = url.PathUnescape(paths[0][sep+1:])
 	if err != nil {
 		return cmd, fmt.Errorf("invalid heading fragment: %w", err)
+	}
+	if cmd.verb == "relocate" {
+		return cmd, distinctDocs([]string{cmd.source, cmd.dest})
 	}
 	for _, name := range []string{cmd.source, cmd.dest} {
 		if !docPath(name) {
@@ -190,6 +221,9 @@ func (cmd command) run(stdout, stderr io.Writer, plan extractor) error {
 	}
 	defer root.Close()
 
+	if cmd.verb == "merge" || cmd.verb == "relocate" {
+		return cmd.rearrange(root, stdout, stderr)
+	}
 	var files, after map[string][]byte
 	if cmd.auto {
 		files, err = readDocs(root)
@@ -329,9 +363,24 @@ func preview(out io.Writer, before, after map[string][]byte, changed []string) e
 		if exists {
 			from = diffPath("a/" + name)
 		}
-		to := diffPath("b/" + name)
+		data, remains := after[name]
+		to := "/dev/null"
+		if remains {
+			to = diffPath("b/" + name)
+		}
+		if len(old) == 0 && len(data) == 0 && exists != remains {
+			kind := "new"
+			if exists {
+				kind = "deleted"
+			}
+			if _, err := fmt.Fprintf(buf, "diff --git %s %s\n%s file mode 100644\n",
+				diffPath("a/"+name), diffPath("b/"+name), kind); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := difflib.WriteUnifiedDiff(buf, difflib.UnifiedDiff{
-			A: diffLines(old), B: diffLines(after[name]), FromFile: from, ToFile: to, Context: 3,
+			A: diffLines(old), B: diffLines(data), FromFile: from, ToFile: to, Context: 3,
 		}); err != nil {
 			return err
 		}

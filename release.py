@@ -29,9 +29,10 @@ def go(env, *args):
 
 def release_files(env):
     bundled = [ROOT / name for name in (
-        "README.md", "LICENSE", "docs/logo.svg", "docs/before.png", "docs/demo.png", "docs/netlify-redirects.md",
+        "README.md", "LICENSE", "CHANGELOG.md", "docs/logo.svg", "docs/merge-demo.png",
+        "docs/install.md", "docs/commands.md", "docs/checks.md", "docs/netlify-redirects.md",
     )]
-    for example in ("messy", "refactor"):
+    for example in ("messy", "refactor", "combine"):
         bundled.extend(sorted((ROOT / "examples" / example).rglob("*")))
     files = [
         (file.relative_to(ROOT).as_posix(), file.read_bytes(), 0o644)
