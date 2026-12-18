@@ -54,10 +54,15 @@ keep the example around.
 | See what Docmove would split or combine | [`refactor` or `refactor --auto`](docs/commands.md#ask-docmove-for-a-suggestion) |
 | Link plain text to pages or sections | [`autolink`](docs/commands.md#link-plain-text-mentions) |
 | Review several suggested README splits together | [`plan`](docs/commands.md#review-a-batch-of-splits) |
+| See what links to a page, heading, or folder | [`refs`](docs/commands.md#find-incoming-references) |
+| See where a page links and which targets are missing | [`refs --outgoing`](docs/commands.md#see-where-a-page-links) |
 | Find broken local links | [`check`](docs/checks.md#check-local-links) |
 
 For your own project, start from the repo root and a clean Git working tree.
-Preview, apply, then run `docmove check`. If you publish these docs as a
+Preview, apply, then run `docmove check`. On a big repo, try
+`docmove check --limit 10` so the results don't fill your terminal.
+[Put new broken links on the PR diff](docs/checks.md#run-it-in-github-actions)
+if you'd rather fix them in GitHub. If you publish these docs as a
 site, build the site too. Docmove doesn't change other sites' links or set up
 redirects on your host. See [what it can safely move](docs/commands.md#before-you-apply)
 and [how to keep old URLs working](docs/netlify-redirects.md).
@@ -65,7 +70,8 @@ and [how to keep old URLs working](docs/netlify-redirects.md).
 ## Development
 
 Go 1.25+ is only needed if you're building from source. Run `go test ./...`
-for tests or `python3 release.py v0.1.1` to build the release archives.
+for tests or `python3 release.py v0.1.2` to build the release archives.
+The [contributor guide](https://github.com/Rookyard/docmove/blob/main/CONTRIBUTING.md#where-to-start) shows where each part lives.
 If Docmove gets a link wrong, [open an issue](https://github.com/Rookyard/docmove/issues/new)
 with the command you ran and a small example.
 
