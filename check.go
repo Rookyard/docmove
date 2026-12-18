@@ -120,7 +120,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "docmove: write check results: %v\n", writeErr)
 		return 1
 	}
-	if len(findings) != 0 {
+	if len(files) == 0 || len(findings) != 0 {
 		return 1
 	}
 	return 0

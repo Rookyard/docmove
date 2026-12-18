@@ -14,6 +14,9 @@ or check whether another website is up.
 
 The first line gives the counts. Use `docmove check --summary` for just the
 counts and the same exit status, without the file and line details.
+If there are no Markdown files to scan, the check exits with status 1, even
+with `--changed`, `--summary`, or JSON output. Check your `--root` if you
+expected files. MDX alone does not count as Markdown coverage.
 
 ## Only fail on new breakage
 
