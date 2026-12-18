@@ -59,8 +59,6 @@ link on GitHub, not the heading's display text.
 
 ## Find incoming references
 
-`refs` is available when building from the development branch.
-
 ```sh
 docmove refs docs/guide.md
 docmove refs 'docs/guide.md#install'

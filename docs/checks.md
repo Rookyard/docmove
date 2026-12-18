@@ -54,8 +54,7 @@ errors go to stderr.
 
 ## Check published site routes
 
-Route maps are available when building from the development branch. If your
-site links to `/guide/setup/` instead of `docs/setup.md`, give Docmove a JSON
+If your site links to `/guide/setup/` instead of `docs/setup.md`, give Docmove a JSON
 map of the URLs your site actually publishes:
 
 ```json
@@ -76,12 +75,15 @@ docmove refs --routes routes.json docs/setup.md
 docmove move --routes routes.json docs/setup.md docs/getting-started.md
 ```
 
-The move preview shows references that would lose their mapped source and
-refuses to apply while any would break. If you set up the site to serve the
-same URL from the new file, supply the resulting map with
-`--routes-after next.json`. Docmove checks that proposed mapping but doesn't
-change the maps, published URLs, or your site's settings. For changed-only
-checks, keep the map at the same path in Git so Docmove can compare revisions.
+Pass `--routes-after next.json` with the URLs your site will serve after the
+move. If the old URL will still serve the moved page, Docmove leaves its links
+alone. If the moved page has one new URL in the map, Docmove rewrites the
+supported links to it and keeps their queries and fragments. If it can't
+tell which URL to use, it lists the affected links and blocks the move.
+
+Docmove doesn't generate a route map, edit your site settings, or deploy
+redirects. For changed-only checks, keep the map at the same path in Git so
+Docmove can compare revisions.
 
 ## Run it in GitHub Actions
 
@@ -106,8 +108,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/docmove"
           cd "$RUNNER_TEMP/docmove"
-          release=https://github.com/Rookyard/docmove/releases/download/v0.1.1
-          archive=docmove_v0.1.1_linux_amd64.tar.gz
+          release=https://github.com/Rookyard/docmove/releases/download/v0.1.2
+          archive=docmove_v0.1.2_linux_amd64.tar.gz
           curl -fsSLO "$release/$archive"
           curl -fsSLO "$release/checksums.txt"
           sha256sum --check --ignore-missing checksums.txt

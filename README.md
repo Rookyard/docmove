@@ -54,7 +54,7 @@ keep the example around.
 | See what Docmove would split or combine | [`refactor` or `refactor --auto`](docs/commands.md#ask-docmove-for-a-suggestion) |
 | Link plain text to pages or sections | [`autolink`](docs/commands.md#link-plain-text-mentions) |
 | Review several suggested README splits together | [`plan`](docs/commands.md#review-a-batch-of-splits) |
-| See what links to a file or heading | [`refs`](docs/commands.md#find-incoming-references) (unreleased) |
+| See what links to a page, heading, or folder | [`refs`](docs/commands.md#find-incoming-references) |
 | Find broken local links | [`check`](docs/checks.md#check-local-links) |
 
 For your own project, start from the repo root and a clean Git working tree.
@@ -66,7 +66,8 @@ and [how to keep old URLs working](docs/netlify-redirects.md).
 ## Development
 
 Go 1.25+ is only needed if you're building from source. Run `go test ./...`
-for tests or `python3 release.py v0.1.1` to build the release archives.
+for tests or `python3 release.py v0.1.2` to build the release archives.
+The [contributor guide](CONTRIBUTING.md#where-to-start) shows where each part lives.
 If Docmove gets a link wrong, [open an issue](https://github.com/Rookyard/docmove/issues/new)
 with the command you ran and a small example.
 
