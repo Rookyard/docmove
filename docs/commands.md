@@ -1,0 +1,130 @@
+# Use Docmove
+
+Start from the repo root, or add `--root path/to/repo`. File paths you give
+Docmove are relative to that root. Use forward slashes, even on Windows, and
+quote paths with spaces.
+
+The first run prints a diff. Look at what moves and where the links end up.
+Add `--apply` to actually write it. `--dry-run` is the same as leaving
+`--apply` off. These examples use the files in the
+[Workbench](../examples/combine) and [messy README](../examples/messy) samples.
+Try each on a fresh copy if you're applying more than one.
+
+## Merge whole files
+
+Say your setup guide points to two standalone pages, and you'd rather read
+everything in one place:
+
+```sh
+docmove merge docs/tools.md docs/ports.md docs/setup.md
+```
+
+The last path is the destination. If it already exists, its content stays
+first. Then Docmove adds the sources in the order you list them. You can also
+give it a new path and build the whole guide from those source files.
+
+After applying, the source files are removed. Their links go to the new page.
+If a source starts with a heading, a link to the old page can land at that
+heading in the merge. If a heading ID changes because of a duplicate title,
+Docmove fixes the Markdown links it knows about.
+
+If an old source is still listed in MkDocs navigation, merge stops rather than
+leave a dead menu entry. Update the nav first and then rerun it.
+
+## Move a section
+
+**New page:** start with the `#installation` anchor on `README.md`:
+
+```sh
+docmove extract 'README.md#installation' docs/install.md
+```
+
+That moves the heading and its subsections up to the next heading at the same
+level or higher. Everything else stays in the README. The destination has to
+be a new file.
+
+**Existing page:** use `relocate` instead:
+
+```sh
+docmove relocate 'docs/platforms.md#windows-paths' docs/setup.md
+```
+
+The section goes at the end of `setup.md`. `platforms.md` stays. Both commands
+update supported links to the section and rebase relative links and images
+that move along with it. Use the anchor you see when you click the heading's
+link on GitHub, not the heading's display text.
+
+## Move or rename a file or folder
+
+```sh
+docmove move docs/setup.md docs/getting-started.md
+docmove move docs/reference docs/handbook/reference
+```
+
+The destination must not exist. This moves files, fixes relative Markdown links
+and images, and updates static paths in MkDocs `nav`. To keep track of published
+pages that changed location:
+
+```sh
+docmove move docs/setup.md docs/getting-started.md --redirects redirects.json
+```
+
+With `--apply`, Docmove writes or updates the JSON map alongside the move.
+The map contains Markdown file paths, not URLs. Your site still needs its own
+redirect rules. [See an example for Netlify](netlify-redirects.md).
+
+## Ask Docmove for a suggestion
+
+```sh
+docmove refactor
+docmove refactor --auto
+```
+
+The first command looks for one standalone section in the root README and
+suggests pulling it into `docs/`. It leaves a link behind.
+
+`--auto` looks across the workspace. It can split a long page at a heading or
+merge a short companion page like `setup-faq.md` into `setup.md`. It shows one
+suggestion at a time. It won't rewrite a paragraph to make it shorter, and it
+can come back with nothing if the match isn't clear. Auto-merge skips projects
+with recognized site config files rather than guessing about navigation.
+You can always pick an explicit command instead.
+
+## Link plain-text mentions
+
+```sh
+docmove autolink
+```
+
+If your text says “See Connection Troubleshooting” and there's exactly one
+page or section named **Connection Troubleshooting**, Docmove can link it.
+It matches titles of at least two words, with the same capitalization.
+It adds at most one link per target in each file and leaves existing links,
+headings, code, and HTML alone. If two pages share a title, it skips the mention.
+
+## Review a batch of splits
+
+```sh
+docmove plan > plan.json
+docmove plan --file plan.json
+docmove plan --file plan.json --apply
+```
+
+The first line saves suggested README section splits. Open `plan.json` and set
+`"enabled": false` on anything you want to skip before the second line.
+Docmove then shows one diff for the remaining splits. This isn't a batch
+file for merge or relocate. If your Markdown changed after the plan was
+created, generate a new one.
+
+## Before you apply
+
+- Start from a clean Git working tree or copy. Writes happen file by file,
+  so keep Git around to review or undo the result.
+- Docmove scans `.md` and `.markdown`, skips symlinks and hidden paths, and
+  ignores `vendor` and `node_modules`. New-file writes can require a
+  filesystem that supports hard links.
+- If moving a section would break the Markdown structure or special markup,
+  the command can stop instead of guessing. Reference-style links or definitions,
+  HTML, footnotes, and front matter may need a manual edit, depending on the command.
+- It doesn't fetch anything or fix public bookmarks. After applying, run
+  [the link check](checks.md) and build the site if you have one.
