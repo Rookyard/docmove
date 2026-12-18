@@ -4,8 +4,11 @@ Start from the repo root, or add `--root path/to/repo`. File paths you give
 Docmove are relative to that root. Use forward slashes, even on Windows, and
 quote paths with spaces.
 
-The first run prints a diff. Look at what moves and where the links end up.
-Add `--apply` to actually write it. `--dry-run` is the same as leaving
+The first run shows what will be renamed, created, or deleted, then prints the
+diff and checks it for new broken local links. Breakage is reported at the file
+and line it would have after the edit. `--apply` checks again before writing
+and stops if the edit would break a link that worked before. An unrelated link
+that was already broken won’t block the edit. `--dry-run` is the same as leaving
 `--apply` off. These examples use the files in the
 [Workbench](../examples/combine) and [messy README](../examples/messy) samples.
 Try each on a fresh copy if you're applying more than one.
@@ -54,6 +57,40 @@ update supported links to the section and rebase relative links and images
 that move along with it. Use the anchor you see when you click the heading's
 link on GitHub, not the heading's display text.
 
+## Find incoming references
+
+```sh
+docmove refs docs/guide.md
+docmove refs 'docs/guide.md#install'
+docmove refs docs/guides/
+```
+
+The first command lists links to the file, including links to its headings.
+The second only lists links to the named heading. Use a trailing slash to see
+links to a folder and anything inside it, even if the folder was already moved.
+Each result shows the source
+file and line. For reference-style links it shows the definition line. It can
+find links to a missing destination and never writes files. It sees the same
+[subset of MDX](checks.md#check-local-links) as the link checker. To include published
+site URLs, pass the same [route map](checks.md#check-published-site-routes) you'd
+use with `check`.
+
+## See where a page links
+
+```sh
+docmove refs --outgoing docs/guide.md
+docmove refs --routes routes.json --outgoing docs/guide.mdx
+```
+
+Use this when one page looks off and you don't want to scan the whole repo.
+Each row shows the source line, what the page links to, and whether Docmove
+could find the local file or heading. Reference-style links show the
+definition line. External URLs are listed but aren't visited. Dynamic MDX
+isn't scanned, and MDX target headings aren't verified.
+
+This is for looking around: a missing link doesn't make the command fail.
+Use [`check`](checks.md#check-local-links) if you need a failing exit status.
+
 ## Move or rename a file or folder
 
 ```sh
@@ -62,8 +99,15 @@ docmove move docs/reference docs/handbook/reference
 ```
 
 The destination must not exist. This moves files, fixes relative Markdown links
-and images, and updates static paths in MkDocs `nav`. To keep track of published
-pages that changed location:
+and images (including repo-rooted links such as `/docs/setup.md#install`), and
+updates static paths in MkDocs `nav`, including nested MkDocs projects. Docmove refuses to move MDX files or folders
+that contain them. When you move a regular Markdown file, it can rewrite
+ordinary Markdown links to it from MDX. It leaves JSX and expressions alone;
+build the site before committing the move. Merge and section-moving commands
+still only rewrite links inside Markdown files. For links such as
+`/guide/setup/`, use a [site route map](checks.md#check-published-site-routes).
+
+To keep track of published pages that changed location:
 
 ```sh
 docmove move docs/setup.md docs/getting-started.md --redirects redirects.json
@@ -112,14 +156,21 @@ docmove plan --file plan.json --apply
 
 The first line saves suggested README section splits. Open `plan.json` and set
 `"enabled": false` on anything you want to skip before the second line.
+Change a move's `destination` to put it somewhere else, then preview the
+edited plan. If one move changes a section another move needs, replay stops
+before writing anything. Writes across multiple files aren't atomic. If an
+apply fails after writing some files, Docmove tries to restore the earlier
+writes and reports any files it couldn't safely restore. Review the working
+tree before retrying.
 Docmove then shows one diff for the remaining splits. This isn't a batch
 file for merge or relocate. If your Markdown changed after the plan was
 created, generate a new one.
 
 ## Before you apply
 
-- Start from a clean Git working tree or copy. Writes happen file by file,
-  so keep Git around to review or undo the result.
+- Start from a clean Git working tree or backup. Writes happen file by file.
+  If you need to undo an apply, check `git status` and `git diff`, restore only
+  the tracked paths it changed, and remove only the new files it created.
 - Docmove scans `.md` and `.markdown`, skips symlinks and hidden paths, and
   ignores `vendor` and `node_modules`. New-file writes can require a
   filesystem that supports hard links.
