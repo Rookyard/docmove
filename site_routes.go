@@ -105,20 +105,59 @@ func routeKey(u *url.URL) string {
 	return u.Path
 }
 
+func siteRouteLink(raw string) (*url.URL, string) {
+	value := string(util.ResolveEntityNames(util.ResolveNumericReferences(util.UnescapePunctuations([]byte(raw)))))
+	if !strings.HasPrefix(value, "/") {
+		return nil, ""
+	}
+	u, err := url.Parse(value)
+	if err != nil {
+		return nil, ""
+	}
+	return u, routeKey(u)
+}
+
 func (routes siteRoutes) mapped(raw string) (string, bool) {
 	if len(routes) == 0 {
 		return "", false
 	}
-	raw = string(util.ResolveEntityNames(util.ResolveNumericReferences(util.UnescapePunctuations([]byte(raw)))))
-	if !strings.HasPrefix(raw, "/") {
-		return "", false
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		return "", false
-	}
-	target, ok := routes[routeKey(u)]
+	_, key := siteRouteLink(raw)
+	target, ok := routes[key]
 	return target, ok
+}
+
+func movedRouteRewrites(before, after siteRoutes, rebase func(string) string) map[string]string {
+	if len(before) == 0 || len(after) == 0 {
+		return nil
+	}
+	unique := make(map[string]string, len(after))
+	for route, target := range after {
+		if _, found := unique[target]; found {
+			unique[target] = ""
+		} else {
+			unique[target] = route
+		}
+	}
+	rewrite := make(map[string]string)
+	for route, target := range before {
+		moved := rebase(target)
+		if next := unique[moved]; moved != target && after[route] != moved && next != "" {
+			rewrite[route] = next
+		}
+	}
+	return rewrite
+}
+
+func rewriteSiteRoute(u *url.URL, route, raw string) string {
+	next := &url.URL{
+		Path: route, RawQuery: u.RawQuery, ForceQuery: u.ForceQuery,
+		Fragment: u.Fragment, RawFragment: u.RawFragment,
+	}
+	value := next.String()
+	if u.Fragment == "" && strings.HasSuffix(raw, "#") {
+		value += "#"
+	}
+	return markdownQuery.Replace(value)
 }
 
 func (routes siteRoutes) resolve(source, raw string) (target, fragment string, dir, ok bool) {

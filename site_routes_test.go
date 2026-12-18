@@ -98,3 +98,57 @@ func TestProspectiveRouteMapAllowsKeepingAURL(t *testing.T) {
 	assertMoveFile(t, dir, "routes.json", `{"/guide/":"content/setup.md"}`)
 	assertMoveFile(t, dir, "content/intro.md", "# Install\n")
 }
+
+func TestMoveRewritesMappedRoutes(t *testing.T) {
+	dir := t.TempDir()
+	page := "# Install\n\n[Self](/old/#install)\n"
+	put(t, dir, "content/setup.md", page)
+	readme := "[Guide](/old/?q=one&amp;next=two#%69nstall)\n\n<a href='/old/#install'>Read</a>\n\n[Ref][manual]\n\n[manual]: /old/?#install\n\n[Existing](/old/#missing)\n\n`/old/`\n"
+	put(t, dir, "README.md", readme)
+	before := `{"/old/":"content/setup.md"}`
+	after := `{"/new%20guide/":"content/intro.md"}`
+	put(t, dir, "routes.json", before)
+	put(t, dir, "next.json", after)
+	args := []string{"--root", dir, "--routes", "routes.json", "--routes-after", "next.json", "content/setup.md", "content/intro.md"}
+	var out, stderr bytes.Buffer
+	if code := runMove(args, &out, &stderr); code != 0 || !strings.Contains(out.String(), "/new%20guide/?q=one&amp;next=two#%69nstall") {
+		t.Fatalf("preview %d: %s%s", code, &out, &stderr)
+	}
+	assertMoveFile(t, dir, "README.md", readme)
+	assertMoveFile(t, dir, "content/setup.md", page)
+	assertMoveMissing(t, dir, "content/intro.md")
+	out.Reset()
+	stderr.Reset()
+	if code := runMove(append(args, "--apply"), &out, &stderr); code != 0 || stderr.Len() != 0 {
+		t.Fatalf("apply %d: %s%s", code, &out, &stderr)
+	}
+	assertMoveFile(t, dir, "README.md", strings.ReplaceAll(strings.TrimSuffix(readme, "`/old/`\n"), "/old/", "/new%20guide/")+"`/old/`\n")
+	assertMoveFile(t, dir, "content/intro.md", strings.ReplaceAll(page, "/old/", "/new%20guide/"))
+	assertMoveFile(t, dir, "routes.json", before)
+	assertMoveFile(t, dir, "next.json", after)
+	assertMoveMissing(t, dir, "content/setup.md")
+}
+
+func TestMoveBlocksUnclearRouteReplacement(t *testing.T) {
+	for _, tc := range []struct{ name, next, want string }{
+		{"multiple new URLs", `{"/one/":"intro.md","/two/":"intro.md"}`, "removed from the map"},
+		{"old URL reused", `{"/old/":"other.md","/one/":"intro.md","/two/":"intro.md"}`, "site route now points to other.md instead of intro.md"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			put(t, dir, "setup.md", "# Setup\n")
+			put(t, dir, "other.md", "# Setup\n")
+			put(t, dir, "README.md", "[Setup](/old/#setup)\n")
+			put(t, dir, "routes.json", `{"/old/":"setup.md"}`)
+			put(t, dir, "next.json", tc.next)
+			var out, stderr bytes.Buffer
+			args := []string{"--root", dir, "--routes", "routes.json", "--routes-after", "next.json", "setup.md", "intro.md", "--apply"}
+			if code := runMove(args, &out, &stderr); code != 1 || !strings.Contains(out.String(), tc.want) {
+				t.Fatalf("move %d: %s%s", code, &out, &stderr)
+			}
+			assertMoveFile(t, dir, "README.md", "[Setup](/old/#setup)\n")
+			assertMoveFile(t, dir, "setup.md", "# Setup\n")
+			assertMoveMissing(t, dir, "intro.md")
+		})
+	}
+}

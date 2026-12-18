@@ -284,7 +284,8 @@ func (m fileMove) run(stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	after, warnings := m.moveLinksWithRoutes(before, routes)
+	routeRewrites := movedRouteRewrites(routes, nextRoutes, m.rebase)
+	after, warnings, routeConflicts := m.moveLinksWithRoutes(before, routes, nextRoutes, routeRewrites)
 	for _, warning := range warnings {
 		fmt.Fprintln(stderr, "warning:", warning)
 	}
@@ -318,7 +319,7 @@ func (m fileMove) run(stdout, stderr io.Writer) error {
 		paths[entry.name] = pathCheck{missing: true}
 		paths.add(m.rebase(entry.name), !entry.info.IsDir())
 	}
-	findings := editFindings(root, before, after, nil, m.rebase, paths, routes, nextRoutes)
+	findings := append(editFindings(root, before, after, nil, m.rebase, paths, routes, nextRoutes), routeConflicts...)
 	if !m.apply {
 		fmt.Fprintf(stdout, "Rename %q → %q\n", m.from, m.to)
 		if err := previewSummary(stdout, before, after, nil); err != nil {
@@ -346,7 +347,7 @@ func (m fileMove) run(stdout, stderr io.Writer) error {
 	return nil
 }
 
-func (m fileMove) moveLinksWithRoutes(files map[string][]byte, routes siteRoutes) (map[string][]byte, []string) {
+func (m fileMove) moveLinksWithRoutes(files map[string][]byte, routes, nextRoutes siteRoutes, routeRewrites map[string]string) (map[string][]byte, []string, []checkFinding) {
 	out := make(map[string][]byte)
 	names := make([]string, 0, len(files))
 	for name := range files {
@@ -355,12 +356,24 @@ func (m fileMove) moveLinksWithRoutes(files map[string][]byte, routes siteRoutes
 	slices.Sort(names)
 
 	var warnings []string
+	var conflicts []checkFinding
 	for _, name := range names {
 		src := files[name]
 		var edits []replacement
 		for _, l := range markdown.LinkSpans(src) {
-			if _, mapped := routes.mapped(l.Target); mapped {
-				continue
+			if len(routes) != 0 {
+				u, route := siteRouteLink(l.Target)
+				if oldTarget, mapped := routes[route]; mapped {
+					if to := routeRewrites[route]; to != "" {
+						edits = append(edits, replacement{l.Start, l.End, l.Replacement(rewriteSiteRoute(u, to, l.Target))})
+					} else if newTarget := nextRoutes[route]; newTarget != "" && newTarget != oldTarget && newTarget != m.rebase(oldTarget) {
+						conflicts = append(conflicts, checkFinding{
+							source: m.rebase(name), raw: l.Target, line: bytes.Count(src[:l.Start], []byte("\n")) + 1,
+							err: fmt.Errorf("site route now points to %s instead of %s; supply one replacement URL", newTarget, m.rebase(oldTarget)),
+						})
+					}
+					continue
+				}
 			}
 			next, err := m.moveTarget(name, l.Target)
 			if err != nil {
@@ -374,7 +387,7 @@ func (m fileMove) moveLinksWithRoutes(files map[string][]byte, routes siteRoutes
 			out[name] = replace(src, edits)
 		}
 	}
-	return out, warnings
+	return out, warnings, conflicts
 }
 
 func (m fileMove) moveTarget(from, raw string) (string, error) {

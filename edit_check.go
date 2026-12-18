@@ -45,17 +45,20 @@ func editFindings(root *os.Root, before, after map[string][]byte, deleted []stri
 	}
 	disk := func(name string) pathCheck { return checkPath(root, name) }
 	old := checkDocsWithRoutes(oldDocs, disk, oldRoutes)
+	routeRewrites := movedRouteRewrites(oldRoutes, newRoutes, rebase)
 	for name, src := range oldDocs {
 		oldLocations[rebase(name)] = src
 	}
 	for i := range old {
 		old[i].source = rebase(old[i].source)
 		next := rebase(old[i].target)
-		_, mapped := oldRoutes.mapped(old[i].raw)
-		after, stillMapped := newRoutes.mapped(old[i].raw)
-		if !mapped || stillMapped && after == next {
-			old[i].target = next
+		if len(oldRoutes) != 0 {
+			_, route := siteRouteLink(old[i].raw)
+			if _, mapped := oldRoutes[route]; mapped && newRoutes[route] != next && routeRewrites[route] == "" {
+				continue
+			}
 		}
+		old[i].target = next
 	}
 	next := checkDocsWithRoutes(newDocs, func(name string) pathCheck {
 		if state, ok := paths[name]; ok {
