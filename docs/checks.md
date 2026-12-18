@@ -103,8 +103,14 @@ Docmove can compare revisions.
 
 ## Run it in GitHub Actions
 
-Save this as `.github/workflows/docs-links.yml` to flag newly broken links in
-pull requests. It uses the release binary and doesn't run the pull request's code.
+Run `docmove check --changed --base origin/main --format github` to put
+[annotations](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#setting-an-error-message)
+on the lines that need attention. The log keeps the full counts but emits at
+most 50 annotations. Old broken links still don't fail a changed-only check.
+Use text or JSON if you need the full list.
+
+Save this as `.github/workflows/docs-links.yml` to run that check on pull
+requests. It uses the release binary, not the pull request's code.
 
 ```yaml
 name: Docs links
@@ -133,7 +139,7 @@ jobs:
       - name: Check for new broken links
         env:
           DOCMOVE_BASE: ${{ github.event.pull_request.base.sha }}
-        run: '"$RUNNER_TEMP/docmove/docmove" check --changed --base "$DOCMOVE_BASE"'
+        run: '"$RUNNER_TEMP/docmove/docmove" check --changed --base "$DOCMOVE_BASE" --format github'
 ```
 
 A local link check isn't a site build. If you use MkDocs or another docs

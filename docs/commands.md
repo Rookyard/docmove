@@ -75,6 +75,22 @@ find links to a missing destination and never writes files. It sees the same
 site URLs, pass the same [route map](checks.md#check-published-site-routes) you'd
 use with `check`.
 
+## See where a page links
+
+```sh
+docmove refs --outgoing docs/guide.md
+docmove refs --routes routes.json --outgoing docs/guide.mdx
+```
+
+Use this when one page looks off and you don't want to scan the whole repo.
+Each row shows the source line, what the page links to, and whether Docmove
+could find the local file or heading. Reference-style links show the
+definition line. External URLs are listed but aren't visited. Dynamic MDX
+isn't scanned, and MDX target headings aren't verified.
+
+This is for looking around: a missing link doesn't make the command fail.
+Use [`check`](checks.md#check-local-links) if you need a failing exit status.
+
 ## Move or rename a file or folder
 
 ```sh

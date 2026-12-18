@@ -8,7 +8,12 @@
   identify a single replacement. Docmove still won't guess a new route.
 - `refs` lists incoming links to a file, heading, or folder with file and line
   numbers. `check --changed --summary` separates new, existing, and unverifiable
-  findings without printing every link.
+  findings without printing every link. `check --limit N` shows a few
+  findings per group without changing the totals or exit status.
+- `refs --outgoing FILE` shows where one page links, which paths or headings
+  are missing, and which targets weren't checked.
+- `check --format github` puts a file-and-line annotation on broken or
+  unverifiable links in GitHub Actions. Pair it with `--changed` on PRs.
 - Checks and reference search scan ordinary links in MDX. Moving a Markdown
   file can update those links. Dynamic MDX and generated anchors are not
   assumed to be safe.
