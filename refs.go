@@ -116,7 +116,7 @@ func listRefs(dir string, selector refSelector, routeFile string, out io.Writer)
 	if err != nil {
 		return err
 	}
-	docs, err := readDocs(root)
+	docs, err := readLinkDocs(root)
 	if err != nil {
 		return fmt.Errorf("scan Markdown: %w", err)
 	}
@@ -134,7 +134,7 @@ func printRefs(out io.Writer, docs map[string][]byte, selector refSelector, reso
 	for _, source := range slices.Sorted(maps.Keys(docs)) {
 		src := docs[source]
 		line, offset := 1, 0
-		for _, link := range markdown.LinkSpans(src) {
+		for _, link := range markdown.LinkSpansForPath(source, src) {
 			line += bytes.Count(src[offset:link.Start], []byte("\n"))
 			offset = link.Start
 			if link.Reference && strings.HasPrefix(link.Label, "^") {

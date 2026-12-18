@@ -79,13 +79,13 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "docmove: %v\n", err)
 		return 1
 	}
-	files, err := readDocs(root)
+	files, err := readLinkDocs(root)
 	if err != nil {
 		fmt.Fprintf(stderr, "docmove: scan Markdown: %v\n", err)
 		return 1
 	}
 	if len(files) == 0 {
-		fmt.Fprintln(stderr, "docmove: no Markdown files found (.md or .markdown); MDX is not checked")
+		fmt.Fprintln(stderr, "docmove: no Markdown files found (.md, .markdown, or .mdx)")
 	}
 	var baseline checkBaseline
 	var oldRoutes siteRoutes
@@ -101,7 +101,14 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 	}
-	findings := checkDocsWithRoutes(files, func(name string) pathCheck { return checkPath(root, name) }, trackRemovedRoutes(oldRoutes, routes))
+	coverage := new(mdxCoverage)
+	findings := checkDocsWithCoverage(files, func(name string) pathCheck { return checkPath(root, name) }, trackRemovedRoutes(oldRoutes, routes), coverage)
+	if coverage.partial > 0 {
+		fmt.Fprintf(stderr, "docmove: %d MDX file(s) were only partially checked; run your site build to check JSX, expressions, and the links inside them\n", coverage.partial)
+	}
+	if coverage.fragments > 0 {
+		fmt.Fprintf(stderr, "docmove: %d MDX target fragment(s) were not checked; run your site build to check generated anchors\n", coverage.fragments)
+	}
 	allFindings := findings
 	if changed {
 		old := checkDocsWithRoutes(baseline.files, baseline.checkPath, oldRoutes)
@@ -120,7 +127,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "docmove: write check results: %v\n", writeErr)
 		return 1
 	}
-	if len(files) == 0 || len(findings) != 0 {
+	if len(files) == 0 || len(findings) != 0 || coverage.partial > 0 || coverage.fragments > 0 {
 		return 1
 	}
 	return 0
@@ -156,7 +163,15 @@ func checkDocs(files map[string][]byte, lookup func(string) pathCheck) []checkFi
 	return checkDocsWithRoutes(files, lookup, nil)
 }
 
+type mdxCoverage struct {
+	partial, fragments int
+}
+
 func checkDocsWithRoutes(files map[string][]byte, lookup func(string) pathCheck, routes siteRoutes) []checkFinding {
+	return checkDocsWithCoverage(files, lookup, routes, new(mdxCoverage))
+}
+
+func checkDocsWithCoverage(files map[string][]byte, lookup func(string) pathCheck, routes siteRoutes, coverage *mdxCoverage) []checkFinding {
 	names := make([]string, 0, len(files))
 	for name := range files {
 		names = append(names, name)
@@ -168,7 +183,11 @@ func checkDocsWithRoutes(files map[string][]byte, lookup func(string) pathCheck,
 	for _, name := range names {
 		src := files[name]
 		line, offset := 1, 0
-		for _, link := range markdown.LinkSpans(src) {
+		links, partial := markdown.DocumentLinks(name, src)
+		if partial {
+			coverage.partial++
+		}
+		for _, link := range links {
 			line += bytes.Count(src[offset:link.Start], []byte("\n"))
 			offset = link.Start
 			if link.Reference && strings.HasPrefix(link.Label, "^") {
@@ -200,6 +219,8 @@ func checkDocsWithRoutes(files map[string][]byte, lookup func(string) pathCheck,
 			case state.missing || directory && state.file || isRoute && !isMarkdownPage:
 				finding.missingPath = true
 				findings = append(findings, finding)
+			case fragment != "" && isMarkdownPage && markdown.IsMDX(target):
+				coverage.fragments++
 			case fragment != "" && isMarkdownPage:
 				ids, indexed := anchors[target]
 				if !indexed {

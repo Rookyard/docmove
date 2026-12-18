@@ -70,7 +70,8 @@ The second only lists links to the named heading. Use a trailing slash to see
 links to a folder and anything inside it, even if the folder was already moved.
 Each result shows the source
 file and line. For reference-style links it shows the definition line. It can
-find links to a missing destination and never writes files. To include published
+find links to a missing destination and never writes files. It sees the same
+[subset of MDX](checks.md#check-local-links) as the link checker. To include published
 site URLs, pass the same [route map](checks.md#check-published-site-routes) you'd
 use with `check`.
 
@@ -84,8 +85,10 @@ docmove move docs/reference docs/handbook/reference
 The destination must not exist. This moves files, fixes relative Markdown links
 and images (including repo-rooted links such as `/docs/setup.md#install`), and
 updates static paths in MkDocs `nav`, including nested MkDocs projects. Docmove refuses to move MDX files or folders
-that contain them. It does not check links inside MDX files, so if your project
-uses MDX, build the site before committing other moves. For links such as
+that contain them. When you move a regular Markdown file, it can rewrite
+ordinary Markdown links to it from MDX. It leaves JSX and expressions alone;
+build the site before committing the move. Merge and section-moving commands
+still only rewrite links inside Markdown files. For links such as
 `/guide/setup/`, use a [site route map](checks.md#check-published-site-routes).
 
 To keep track of published pages that changed location:

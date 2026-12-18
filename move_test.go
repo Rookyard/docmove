@@ -121,7 +121,7 @@ func TestMoveRefusesMDX(t *testing.T) {
 	} {
 		for _, flag := range []string{"--dry-run", "--apply"} {
 			out, errout, status := callMove(root, pair[0], pair[1], flag)
-			if status == 0 || out != "" || !strings.Contains(errout, "Docmove does not check or rewrite MDX links") {
+			if status == 0 || out != "" || !strings.Contains(errout, "MDX moves are not supported") {
 				t.Fatalf("move %q to %q %s: unexpected result (%d) %q %q", pair[0], pair[1], flag, status, out, errout)
 			}
 			assertMoveMissing(t, root, "out")

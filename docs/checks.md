@@ -16,7 +16,14 @@ The first line gives the counts. Use `docmove check --summary` for just the
 counts and the same exit status, without the file and line details.
 If there are no Markdown files to scan, the check exits with status 1, even
 with `--changed`, `--summary`, or JSON output. Check your `--root` if you
-expected files. MDX alone does not count as Markdown coverage.
+expected files.
+
+Docmove checks ordinary Markdown links in MDX files. It skips YAML front
+matter and simple imports, and stops scanning a file at the first JSX,
+expression, or other unsupported JavaScript. It reports partial coverage and
+exits with status 1 rather than passing a check it could not finish. It also
+does not verify fragments pointing into MDX pages, since the site can generate
+those anchor IDs.
 
 ## Only fail on new breakage
 
@@ -121,5 +128,5 @@ jobs:
 ```
 
 A local link check isn't a site build. If you use MkDocs or another docs
-generator, run its build too. Docmove only verifies the published routes you map. It doesn't check MDX pages,
-shortcode includes, generated anchors, or redirects on the deployed site.
+generator, run its build too. Docmove only verifies the published routes you map. It doesn't check
+JSX props, shortcode includes, generated anchors, or redirects on the deployed site.

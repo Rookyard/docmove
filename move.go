@@ -206,7 +206,7 @@ func moveEntries(root *os.Root, from string) ([]moveEntry, error) {
 			return fmt.Errorf("cannot move non-regular path %q", name)
 		}
 		if info.Mode().IsRegular() && mdxPath(name) {
-			return fmt.Errorf("cannot move MDX file %q: Docmove does not check or rewrite MDX links", name)
+			return fmt.Errorf("cannot move MDX file %q: MDX moves are not supported", name)
 		}
 		out = append(out, moveEntry{name, info})
 		return nil
@@ -263,7 +263,7 @@ func (m fileMove) run(stdout, stderr io.Writer) error {
 	}
 	if entries[0].info.Mode().IsRegular() {
 		if mdxPath(m.to) {
-			return fmt.Errorf("cannot move a file to MDX path %q: Docmove does not check or rewrite MDX links", m.to)
+			return fmt.Errorf("cannot move a file to MDX path %q: MDX moves are not supported", m.to)
 		}
 		if isMarkdown(m.from) != isMarkdown(m.to) {
 			return errors.New("cannot change a file between Markdown and a non-Markdown extension")
@@ -280,7 +280,7 @@ func (m fileMove) run(stdout, stderr io.Writer) error {
 			return err
 		}
 	}
-	before, err := readDocs(root)
+	before, err := readLinkDocs(root)
 	if err != nil {
 		return err
 	}
@@ -337,7 +337,7 @@ func (m fileMove) run(stdout, stderr io.Writer) error {
 			return err
 		}
 	}
-	if err := reviewFindings(stdout, findings, m.apply, m.routeFile != ""); err != nil || !m.apply {
+	if err := reviewFindings(stdout, findings, m.apply, m.routeFile != "", true); err != nil || !m.apply {
 		return err
 	}
 	if err := m.applyMove(root, entries, before, after, changed); err != nil {
@@ -360,7 +360,7 @@ func (m fileMove) moveLinksWithRoutes(files map[string][]byte, routes, nextRoute
 	for _, name := range names {
 		src := files[name]
 		var edits []replacement
-		for _, l := range markdown.LinkSpans(src) {
+		for _, l := range markdown.LinkSpansForPath(name, src) {
 			if len(routes) != 0 {
 				u, route := siteRouteLink(l.Target)
 				if oldTarget, mapped := routes[route]; mapped {

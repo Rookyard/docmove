@@ -39,9 +39,9 @@ func TestCheckSummaryCLI(t *testing.T) {
 
 func TestCheckSummaryFailsWhenNoMarkdownIsScanned(t *testing.T) {
 	dir := t.TempDir()
-	put(t, dir, "index.mdx", "[Not checked](gone.md)\n")
+	put(t, dir, "index.txt", "[Not checked](gone.md)\n")
 	code, out, stderr := callCheck("--root", dir, "--summary")
-	if code != 1 || out != "No Markdown files checked.\n" || !strings.Contains(stderr, "MDX is not checked") {
+	if code != 1 || out != "No Markdown files checked.\n" || !strings.Contains(stderr, "no Markdown files found") {
 		t.Fatalf("summary: %d, stdout %q, stderr %q", code, out, stderr)
 	}
 }
@@ -50,9 +50,9 @@ func TestCheckChangedFailsWhenNoMarkdownRemains(t *testing.T) {
 	dir := checkGitFixture(t)
 	put(t, dir, "README.md", "# Home\n")
 	commitCheckFixture(t, dir, "Baseline")
-	testCheckGit(t, dir, "mv", "README.md", "README.mdx")
+	testCheckGit(t, dir, "mv", "README.md", "README.txt")
 	code, out, stderr := callCheck("--root", dir, "--changed", "--base", "HEAD")
-	if code != 1 || out != "No Markdown files checked.\n" || !strings.Contains(stderr, "MDX is not checked") {
+	if code != 1 || out != "No Markdown files checked.\n" || !strings.Contains(stderr, "no Markdown files found") {
 		t.Fatalf("changed: %d, stdout %q, stderr %q", code, out, stderr)
 	}
 }

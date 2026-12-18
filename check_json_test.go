@@ -73,7 +73,7 @@ func TestCheckJSONLeavesCommandErrorsOnStderr(t *testing.T) {
 
 func TestCheckJSONFailsWhenNoMarkdownIsScanned(t *testing.T) {
 	dir := t.TempDir()
-	put(t, dir, "index.mdx", "[Not scanned](gone.md)\n")
+	put(t, dir, "index.txt", "[Not scanned](gone.md)\n")
 	code, out, errOut := callCheck("--root", dir, "--format=json")
 	if code != 1 || out != "{\"checked_files\":0,\"findings\":[]}\n" ||
 		!strings.Contains(errOut, "no Markdown files found") {

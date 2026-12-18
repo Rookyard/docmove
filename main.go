@@ -17,6 +17,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/Rookyard/docmove/internal/markdown"
 	"github.com/pmezard/go-difflib/difflib"
 )
 
@@ -198,8 +199,12 @@ func skipPath(name string) bool {
 }
 
 func docPath(name string) bool {
+	return isMarkdown(name) && linkDocPath(name)
+}
+
+func linkDocPath(name string) bool {
 	if name == "." || !fs.ValidPath(name) || !filepath.IsLocal(filepath.FromSlash(name)) ||
-		!isMarkdown(name) || strings.ContainsAny(name, "\\:") || strings.ContainsFunc(name, unicode.IsControl) {
+		(!isMarkdown(name) && !markdown.IsMDX(name)) || strings.ContainsAny(name, "\\:") || strings.ContainsFunc(name, unicode.IsControl) {
 		return false
 	}
 	for _, part := range strings.Split(name, "/") {
@@ -325,6 +330,14 @@ func checkNew(root *os.Root, dest string) error {
 }
 
 func readDocs(root *os.Root) (map[string][]byte, error) {
+	return readDocsMatching(root, docPath)
+}
+
+func readLinkDocs(root *os.Root) (map[string][]byte, error) {
+	return readDocsMatching(root, linkDocPath)
+}
+
+func readDocsMatching(root *os.Root, match func(string) bool) (map[string][]byte, error) {
 	files := make(map[string][]byte)
 	err := fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -336,7 +349,7 @@ func readDocs(root *os.Root) (map[string][]byte, error) {
 		if skipPath(d.Name()) && d.IsDir() {
 			return fs.SkipDir
 		}
-		if !d.Type().IsRegular() || !docPath(name) {
+		if !d.Type().IsRegular() || !match(name) {
 			return nil
 		}
 		info, err := inspect(root, name)

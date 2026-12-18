@@ -69,7 +69,7 @@ func readCheckBaseline(dir, base string) (checkBaseline, error) {
 		name = strings.TrimPrefix(name, worktreePrefix)
 		mode, oid := fields[0], fields[2]
 		baseline.modes[name] = mode
-		if strings.HasPrefix(mode, "100") && docPath(name) {
+		if strings.HasPrefix(mode, "100") && linkDocPath(name) {
 			pages[name] = oid
 			wanted[oid] = true
 		}

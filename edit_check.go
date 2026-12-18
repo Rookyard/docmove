@@ -24,10 +24,10 @@ func editFindings(root *os.Root, before, after map[string][]byte, deleted []stri
 	}
 	oldDocs, newDocs, oldLocations := make(map[string][]byte), make(map[string][]byte), make(map[string][]byte)
 	for name, src := range before {
-		if docPath(name) {
+		if linkDocPath(name) {
 			oldDocs[name] = src
 		}
-		if !slices.Contains(deleted, name) && docPath(name) {
+		if !slices.Contains(deleted, name) && linkDocPath(name) {
 			newDocs[rebase(name)] = src
 		}
 	}
@@ -36,7 +36,7 @@ func editFindings(root *os.Root, before, after map[string][]byte, deleted []stri
 	}
 	for name, src := range after {
 		next := rebase(name)
-		if docPath(next) {
+		if linkDocPath(next) {
 			newDocs[next] = src
 		}
 		if _, existed := before[name]; !existed {
@@ -76,14 +76,18 @@ func reviewEdit(out io.Writer, root *os.Root, before, after map[string][]byte, d
 	return reviewFindings(out, findings, apply, false)
 }
 
-func reviewFindings(out io.Writer, findings []checkFinding, apply, mappedRoutes bool) error {
+func reviewFindings(out io.Writer, findings []checkFinding, apply, mappedRoutes bool, mdxLinks ...bool) error {
 	if len(findings) == 0 {
 		if !apply {
-			scope := "Generated site routes and MDX are not checked."
+			scope := "Generated site routes are not checked."
 			if mappedRoutes {
-				scope = "Mapped site routes were checked; unmapped routes and MDX are not verified."
+				scope = "Mapped site routes were checked; unmapped routes are not verified."
 			}
-			_, err := fmt.Fprintln(out, "Link check: no new problems in supported local links.", scope)
+			mdxScope := "MDX is not checked."
+			if len(mdxLinks) > 0 && mdxLinks[0] {
+				mdxScope = "Only supported Markdown links in MDX are checked; run your site build."
+			}
+			_, err := fmt.Fprintln(out, "Link check: no new problems in supported local links.", scope, mdxScope)
 			return err
 		}
 		return nil
