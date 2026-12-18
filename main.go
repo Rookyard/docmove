@@ -20,26 +20,45 @@ import (
 	"github.com/pmezard/go-difflib/difflib"
 )
 
-const usage = `Usage: docmove extract [--root DIR] [--dry-run | --apply] FILE.md#heading NEW.md
+const usage = `Usage:
+  docmove extract  [--root DIR] [--dry-run | --apply] FILE.md#heading NEW.md
+  docmove refactor [--root DIR] [--dry-run | --apply]
 
-Preview a Markdown section move and any link changes. Nothing is written
-unless --apply is given. Paths are relative to --root (default: current directory).
+  docmove move     [--root DIR] [--dry-run | --apply] SOURCE DEST
+  docmove check    [--root DIR]
+  docmove plan     [--root DIR] [--file PLAN.json [--apply]]
+
+Extract moves a section you choose. Refactor finds one standalone README section.
+Move updates Markdown links and MkDocs navigation. Check reports broken local links.
+Plan prints editable JSON; --file previews the enabled moves together.
+Nothing is written without --apply. --root defaults to the current directory.
 `
 
 type command struct {
 	root, source, slug, dest string
-	apply                    bool
+	apply, auto              bool
 }
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, extract))
 }
 
-func run(args []string, stdout, stderr io.Writer, plan func(map[string][]byte, string, string, string) (map[string][]byte, []string, error)) int {
+type extractor func(map[string][]byte, string, string, string) (map[string][]byte, []string, error)
+
+func run(args []string, stdout, stderr io.Writer, plan extractor) int {
 	if len(args) == 0 || (len(args) == 1 && helpFlag(args[0])) ||
-		(len(args) == 2 && args[0] == "extract" && helpFlag(args[1])) {
+		(len(args) == 2 && (args[0] == "extract" || args[0] == "refactor") && helpFlag(args[1])) {
 		fmt.Fprint(stdout, usage)
 		return 0
+	}
+
+	switch args[0] {
+	case "move":
+		return runMove(args[1:], stdout, stderr)
+	case "check":
+		return runCheck(args[1:], stdout, stderr)
+	case "plan":
+		return runPlan(args[1:], stdout, stderr)
 	}
 
 	cmd, err := parse(args)
@@ -61,9 +80,10 @@ func helpFlag(s string) bool {
 
 func parse(args []string) (command, error) {
 	cmd := command{root: "."}
-	if len(args) == 0 || args[0] != "extract" {
-		return cmd, errors.New("expected the extract command")
+	if len(args) == 0 || (args[0] != "extract" && args[0] != "refactor") {
+		return cmd, fmt.Errorf("unknown command %q", args[0])
 	}
+	cmd.auto = args[0] == "refactor"
 
 	var paths []string
 	var dry, positional bool
@@ -98,6 +118,12 @@ func parse(args []string) (command, error) {
 	}
 	if cmd.root == "" {
 		return cmd, errors.New("--root needs a directory")
+	}
+	if cmd.auto {
+		if len(paths) != 0 {
+			return cmd, errors.New("refactor takes no file arguments")
+		}
+		return cmd, nil
 	}
 	if len(paths) != 2 {
 		return cmd, errors.New("expected a source section and a new Markdown path")
@@ -142,7 +168,7 @@ func docPath(name string) bool {
 	return true
 }
 
-func (cmd command) run(stdout, stderr io.Writer, plan func(map[string][]byte, string, string, string) (map[string][]byte, []string, error)) error {
+func (cmd command) run(stdout, stderr io.Writer, plan extractor) error {
 	rootPath := filepath.Clean(cmd.root)
 	info, err := os.Lstat(rootPath)
 	if err != nil {
@@ -157,6 +183,22 @@ func (cmd command) run(stdout, stderr io.Writer, plan func(map[string][]byte, st
 	}
 	defer root.Close()
 
+	var files, after map[string][]byte
+	if cmd.auto {
+		files, err = readDocs(root)
+		if err != nil {
+			return err
+		}
+		move, reason := chooseRefactor(files, func(dest string) error { return checkNew(root, dest) }, plan)
+		if move == nil {
+			fmt.Fprintln(stderr, "No safe refactor found:", reason)
+			return nil
+		}
+		cmd.source, cmd.slug, cmd.dest = move.source, move.slug, move.dest
+		after = move.after
+		fmt.Fprintf(stderr, "Proposed: %s#%s → %s (%s)\n", cmd.source, cmd.slug, cmd.dest, move.reason)
+	}
+
 	source, err := inspect(root, cmd.source)
 	if err != nil {
 		return err
@@ -167,16 +209,19 @@ func (cmd command) run(stdout, stderr io.Writer, plan func(map[string][]byte, st
 	if err := checkNew(root, cmd.dest); err != nil {
 		return err
 	}
-	files, err := readDocs(root)
-	if err != nil {
-		return err
-	}
-	after, warnings, err := plan(files, cmd.source, cmd.slug, cmd.dest)
-	if err != nil {
-		return err
-	}
-	for _, warning := range warnings {
-		fmt.Fprintln(stderr, "warning:", warning)
+	if !cmd.auto {
+		files, err = readDocs(root)
+		if err != nil {
+			return err
+		}
+		var warnings []string
+		after, warnings, err = plan(files, cmd.source, cmd.slug, cmd.dest)
+		if err != nil {
+			return err
+		}
+		for _, warning := range warnings {
+			fmt.Fprintln(stderr, "warning:", warning)
+		}
 	}
 	changed := changedFiles(files, after)
 	if !cmd.apply {

@@ -22,6 +22,8 @@ docmove extract 'README.md#installation' docs/install.md
 
 And poof. Instantly refactored into a new document with all your past info still there :)
 
+That shows you the diff first. Add `--apply` when you want to write the changes.
+
 ## Demo
 
 [<img src="docs/demo.png" alt="Live Docmove run: the terminal reports three updated files alongside the shortened README, the new install guide, and the updated checklist">](https://raw.githubusercontent.com/Rookyard/docmove/main/docs/demo.mp4)
@@ -63,7 +65,53 @@ cp -R examples/messy ./docmove-example
 ./docmove extract --root ./docmove-example --apply 'README.md#installation' docs/install.md
 ```
 
+## Let Docmove pick a section
+
+```sh
+./docmove refactor
+```
+
+This looks for a standalone section in your README and suggests moving it into
+`docs/`. It shows the diff and leaves a link in the README so people can still
+find it. Add `--apply` if you like the move. Try it on the
+[refactor example](examples/refactor) with `--root examples/refactor`.
+
+## Move a file or folder
+
+```sh
+./docmove move docs/setup.md docs/getting-started.md
+```
+
+You can use folder paths too. Docmove fixes relative Markdown links and images
+that point to the old location or need a new path from the moved file. It also
+updates static `nav` entries in `mkdocs.yml` or `mkdocs.yaml`.
+Review the preview, then add `--apply`.
+
+## Review a batch before applying it
+
+```sh
+./docmove plan > plan.json
+./docmove plan --file plan.json
+./docmove plan --file plan.json --apply
+```
+
+Open `plan.json` before the second command and set `"enabled": false` on any move
+you want to skip. The second command shows one diff for the moves you kept.
+If the Markdown files change before you apply the plan, generate a fresh one.
+
+## Catch broken links in CI
+
+```sh
+./docmove check
+```
+
+Run it from the repo root after building Docmove. It reports missing local
+files and Markdown headings as `file:line`, exits with status 1 if it finds any,
+and doesn't write anything. It doesn't check external URLs.
+
 ## What it handles
+
+For section extraction, Docmove:
 
 - Moves a heading and its subsections to a new Markdown file.
 - Rewrites relative Markdown links to the moved section, including its subheadings.
