@@ -144,19 +144,19 @@ func moveEntries(root *os.Root, from string) ([]moveEntry, error) {
 		return nil, fmt.Errorf("source %q does not exist", from)
 	}
 	var out []moveEntry
-	err = fs.WalkDir(root.FS(), from, func(name string, d fs.DirEntry, err error) error {
+	err = fs.WalkDir(root.FS(), from, func(name string, _ fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if !movePath(name) {
 			return fmt.Errorf("cannot move ignored or invalid path %q", name)
 		}
-		if !d.IsDir() && !d.Type().IsRegular() {
-			return fmt.Errorf("cannot move non-regular path %q", name)
-		}
-		info, err := d.Info()
+		info, err := root.Lstat(filepath.FromSlash(name))
 		if err != nil {
 			return err
+		}
+		if !info.IsDir() && !info.Mode().IsRegular() {
+			return fmt.Errorf("cannot move non-regular path %q", name)
 		}
 		out = append(out, moveEntry{name, info})
 		return nil
