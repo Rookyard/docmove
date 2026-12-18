@@ -57,6 +57,22 @@ update supported links to the section and rebase relative links and images
 that move along with it. Use the anchor you see when you click the heading's
 link on GitHub, not the heading's display text.
 
+## Find incoming references
+
+`refs` is available when building from the development branch.
+
+```sh
+docmove refs docs/guide.md
+docmove refs 'docs/guide.md#install'
+```
+
+The first command lists links to the file, including links to its headings.
+The second only lists links to the named heading. Each result shows the source
+file and line. For reference-style links it shows the definition line. It can
+find links to a missing destination and never writes files. To include published
+site URLs, pass the same [route map](checks.md#check-published-site-routes) you'd
+use with `check`.
+
 ## Move or rename a file or folder
 
 ```sh
@@ -66,8 +82,12 @@ docmove move docs/reference docs/handbook/reference
 
 The destination must not exist. This moves files, fixes relative Markdown links
 and images (including repo-rooted links such as `/docs/setup.md#install`), and
-updates static paths in MkDocs `nav`. To keep track of published
-pages that changed location:
+updates static paths in MkDocs `nav`, including nested MkDocs projects. Docmove refuses to move MDX files or folders
+that contain them. It does not check links inside MDX files, so if your project
+uses MDX, build the site before committing other moves. For links such as
+`/guide/setup/`, use a [site route map](checks.md#check-published-site-routes).
+
+To keep track of published pages that changed location:
 
 ```sh
 docmove move docs/setup.md docs/getting-started.md --redirects redirects.json

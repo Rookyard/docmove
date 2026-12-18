@@ -7,9 +7,13 @@ docmove check
 ```
 
 Run this after a docs move or on its own. It checks relative and repo-rooted Markdown links
-and images, including local heading anchors. A broken link is reported with
+and images, including literal HTML `<a href>` and `<img src>` in Markdown
+and local heading anchors. A broken link is reported with
 its file and line, and the command exits with status 1. It doesn't edit anything
 or check whether another website is up.
+
+The first line gives the counts. Use `docmove check --summary` for just the
+counts and the same exit status, without the file and line details.
 
 ## Only fail on new breakage
 
@@ -24,7 +28,57 @@ With `--changed`, Docmove compares the working tree with the last common
 commit between HEAD and the base ref. It still scans the whole tree. Say you
 delete a heading in one file and a different, untouched file links to it:
 the check still catches it. The default base is `origin/main`. Git needs
-enough local history and the base ref already fetched.
+enough local history and the base ref already fetched. The summary counts
+existing broken links separately; their details are hidden and they don't
+cause a failure. Links Docmove couldn't verify are listed separately and still
+fail the check.
+
+An exact rename keeps the page's existing findings in the baseline. New broken
+links still count, including relative links that stop resolving after the move.
+If the renamed page was also edited, some old findings may be reported as new.
+
+## Read the results from a script
+
+```sh
+docmove check --changed --format json
+```
+
+The output has a `checked_files` count and a `findings` array. Each finding has
+a file, line, link, resolved target path, and reason: `missing_path`,
+`missing_heading`, or `cannot_check`. A changed-only report also includes
+the requested Git base ref. Findings still exit with status 1, and command
+errors go to stderr.
+
+## Check published site routes
+
+Route maps are available when building from the development branch. If your
+site links to `/guide/setup/` instead of `docs/setup.md`, give Docmove a JSON
+map of the URLs your site actually publishes:
+
+```json
+{
+  "/guide/setup/": "docs/setup.md",
+  "/guide/install.html": "docs/install.md"
+}
+```
+
+Map exact, site-rooted URL paths to Markdown files relative to `--root`.
+Use the path your site links to; `/guide/setup` and `/guide/setup/` are separate
+entries. Queries and fragments on incoming links aren't part of the map key.
+The link check also validates supported fragments against the Markdown headings.
+
+```sh
+docmove check --routes routes.json
+docmove refs --routes routes.json docs/setup.md
+docmove move --routes routes.json docs/setup.md docs/getting-started.md
+```
+
+The move preview shows references that would lose their mapped source and
+refuses to apply while any would break. If you set up the site to serve the
+same URL from the new file, supply the resulting map with
+`--routes-after next.json`. Docmove checks that proposed mapping but doesn't
+change the maps, published URLs, or your site's settings. For changed-only
+checks, keep the map at the same path in Git so Docmove can compare revisions.
 
 ## Run it in GitHub Actions
 
@@ -62,4 +116,5 @@ jobs:
 ```
 
 A local link check isn't a site build. If you use MkDocs or another docs
-generator, run its build too so you catch problems with navigation and URLs.
+generator, run its build too. Docmove only verifies the published routes you map. It doesn't check MDX pages,
+shortcode includes, generated anchors, or redirects on the deployed site.
