@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/sha256"
 	"errors"
@@ -130,31 +131,70 @@ func readCheckBlobs(dir string, wanted map[string]bool) (map[string][]byte, erro
 		oids = append(oids, oid)
 	}
 	slices.Sort(oids)
-	output, err := checkGit(dir, []byte(strings.Join(oids, "\n")+"\n"), "cat-file", "--batch")
-	if err != nil {
+	input := strings.NewReader(strings.Join(oids, "\n") + "\n")
+	if err := runCheckGit(dir, input, func(out io.Reader) error {
+		return readCheckBlobBatch(out, oids, blobs)
+	}, "cat-file", "--batch"); err != nil {
 		return nil, err
-	}
-	for _, oid := range oids {
-		header, rest, ok := bytes.Cut(output, []byte("\n"))
-		fields := strings.Fields(string(header))
-		if !ok || len(fields) != 3 || fields[0] != oid || fields[1] != "blob" {
-			return nil, fmt.Errorf("Git object %s unavailable; fetch the baseline blobs", oid)
-		}
-		size, err := strconv.Atoi(fields[2])
-		if err != nil || size < 0 || size >= len(rest) || rest[size] != '\n' {
-			return nil, fmt.Errorf("invalid Git blob length for %s", oid)
-		}
-		blobs[oid] = rest[:size]
-		output = rest[size+1:]
 	}
 	return blobs, nil
 }
 
+func readCheckBlobBatch(out io.Reader, oids []string, blobs map[string][]byte) error {
+	const maxBlobBytes = 128 << 20
+	reader := bufio.NewReader(out)
+	for _, oid := range oids {
+		header, err := reader.ReadSlice('\n')
+		fields := strings.Fields(string(header))
+		if err != nil || len(fields) != 3 || fields[0] != oid || fields[1] != "blob" {
+			return fmt.Errorf("Git object %s unavailable; fetch the baseline blobs", oid)
+		}
+		size, err := strconv.Atoi(fields[2])
+		if err != nil || size < 0 {
+			return fmt.Errorf("invalid Git blob length for %s", oid)
+		}
+		if size > maxBlobBytes {
+			return fmt.Errorf("Git baseline blob %s exceeds 128 MiB; try checking a narrower --root", oid)
+		}
+		body := make([]byte, size)
+		if _, err := io.ReadFull(reader, body); err != nil {
+			return fmt.Errorf("read Git blob %s: %w", oid, err)
+		}
+		if end, err := reader.ReadByte(); err != nil || end != '\n' {
+			return fmt.Errorf("missing Git blob delimiter for %s", oid)
+		}
+		blobs[oid] = body
+	}
+	if _, err := reader.ReadByte(); !errors.Is(err, io.EOF) {
+		if err != nil {
+			return err
+		}
+		return errors.New("unexpected data after Git baseline blobs")
+	}
+	return nil
+}
+
 func checkGit(dir string, input []byte, args ...string) ([]byte, error) {
 	const outputLimit = 128 << 20
+	var out []byte
+	err := runCheckGit(dir, bytes.NewReader(input), func(pipe io.Reader) error {
+		var err error
+		out, err = io.ReadAll(io.LimitReader(pipe, outputLimit+1))
+		if err == nil && len(out) > outputLimit {
+			return errors.New("Git baseline metadata exceeds 128 MiB; try checking a narrower --root")
+		}
+		return err
+	}, args...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func runCheckGit(dir string, input io.Reader, read func(io.Reader) error, args ...string) error {
 	gitArgs := append([]string{"--no-pager", "--no-optional-locks", "--no-replace-objects", "--literal-pathspecs", "-C", dir}, args...)
 	cmd := exec.Command("git", gitArgs...)
-	cmd.Stdin = bytes.NewReader(input)
+	cmd.Stdin = input
 	// An inherited Git redirect must not change which history --root reads.
 	for _, entry := range os.Environ() {
 		if !strings.HasPrefix(strings.ToUpper(entry), "GIT_") {
@@ -166,27 +206,23 @@ func checkGit(dir string, input []byte, args ...string) ([]byte, error) {
 	cmd.Stderr = &stderr
 	pipe, err := cmd.StdoutPipe()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err := cmd.Start(); err != nil {
-		return nil, err
+		return err
 	}
-	out, err := io.ReadAll(io.LimitReader(pipe, outputLimit+1))
-	if err != nil || len(out) > outputLimit {
+	if err := read(pipe); err != nil {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
-		if err != nil {
-			return nil, err
-		}
-		return nil, errors.New("Git baseline exceeds 128 MiB; try checking a narrower --root")
+		return err
 	}
 	if err := cmd.Wait(); err != nil {
 		if detail := strings.TrimSpace(stderr.String()); detail != "" {
-			return nil, errors.New(detail)
+			return errors.New(detail)
 		}
-		return nil, err
+		return err
 	}
-	return out, nil
+	return nil
 }
 
 type findingKey struct {

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 func checkGitFixture(t *testing.T) string {
@@ -192,5 +193,36 @@ func TestCheckChangedAfterExactRename(t *testing.T) {
 	code, stdout, stderr = callCheck("--root", dir, "--changed", "--base", "HEAD")
 	if code != 1 || stderr != "" || !strings.Contains(stdout, "manual/renamed.md:2:") {
 		t.Fatalf("cross-directory rename: %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+}
+
+func TestReadCheckBlobBatch(t *testing.T) {
+	const batch = "first blob 9\n# Page\n\x00x\nsecond blob 0\n\n"
+	blobs := make(map[string][]byte)
+	err := readCheckBlobBatch(iotest.OneByteReader(strings.NewReader(batch)), []string{"first", "second"}, blobs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(blobs["first"]) != "# Page\n\x00x" || blobs["second"] == nil || len(blobs["second"]) != 0 {
+		t.Fatalf("blobs: %q", blobs)
+	}
+}
+
+func TestReadCheckBlobBatchRejectsInvalidResponses(t *testing.T) {
+	for _, tc := range []struct{ batch, want string }{
+		{"first missing\n", "unavailable"},
+		{"other blob 2\nhi\n", "unavailable"},
+		{"first blob -1\n", "invalid Git blob length"},
+		{"first blob 134217729\n", "exceeds 128 MiB"},
+		{"first blob 2\nh", "read Git blob"},
+		{"first blob 2\nhi!", "missing Git blob delimiter"},
+		{"first blob 2\nhi\nextra", "unexpected data"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			err := readCheckBlobBatch(strings.NewReader(tc.batch), []string{"first"}, make(map[string][]byte))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want %q", err, tc.want)
+			}
+		})
 	}
 }
