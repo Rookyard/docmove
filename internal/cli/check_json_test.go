@@ -61,7 +61,7 @@ func TestCheckJSONLeavesCommandErrorsOnStderr(t *testing.T) {
 		code int
 		want string
 	}{
-		{[]string{"--format", "xml"}, 2, "--format must be text or json"},
+		{[]string{"--format", "xml"}, 2, "--format must be text, json, or github"},
 		{[]string{"--format", "json", "--root", filepath.Join(t.TempDir(), "missing")}, 1, "open docs root"},
 	} {
 		code, out, errOut := callCheck(tc.args...)

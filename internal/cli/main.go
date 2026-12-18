@@ -24,7 +24,7 @@ const usage = `Usage:
   docmove autolink [--root DIR] [--dry-run | --apply]
 
   docmove move     [--root DIR] [--dry-run | --apply] SOURCE DEST
-  docmove check    [--root DIR] [--changed [--base REF]] [--summary | --format json]
+  docmove check    [--root DIR] [--changed [--base REF]] [--summary | --limit N | --format json|github]
   docmove refs     [--root DIR] [--routes FILE.json] FILE[#heading] | DIR/
   docmove refs     [--root DIR] [--routes FILE.json] --outgoing FILE
   docmove plan     [--root DIR] [--file PLAN.json [--apply]]

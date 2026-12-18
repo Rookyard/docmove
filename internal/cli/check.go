@@ -17,7 +17,7 @@ import (
 	"github.com/Rookyard/docmove/internal/workspace"
 )
 
-const checkUsage = "Usage: docmove check [--root DIR] [--changed [--base REF]] [--format text|json] [--summary | --limit N] [--routes FILE.json] [--allow-partial-mdx]\n"
+const checkUsage = "Usage: docmove check [--root DIR] [--changed [--base REF]] [--format text|json|github] [--summary | --limit N] [--routes FILE.json] [--allow-partial-mdx]\n"
 
 func runCheck(args []string, stdout, stderr io.Writer) int {
 	var dir, base, format, routeFile string
@@ -28,7 +28,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	flags.StringVar(&dir, "root", ".", "directory containing the docs")
 	flags.BoolVar(&changed, "changed", false, "report only new problems since the Git merge base")
 	flags.StringVar(&base, "base", defaultCheckBase, "Git ref to compare against with --changed")
-	flags.StringVar(&format, "format", "text", "output format: text or json")
+	flags.StringVar(&format, "format", "text", "output format: text, json, or github")
 	flags.StringVar(&routeFile, "routes", "", "map of published URL paths to Markdown files")
 	flags.BoolVar(&summary, "summary", false, "show counts without file and line details")
 	flags.IntVar(&limit, "limit", 0, "maximum number of details per group (0 means all)")
@@ -44,11 +44,14 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "docmove: check takes no file arguments; use --root DIR\n%s", checkUsage)
 		return 2
 	}
-	if format != "text" && format != "json" {
-		fmt.Fprintf(stderr, "docmove: --format must be text or json\n%s", checkUsage)
+	if format != "text" && format != "json" && format != "github" {
+		fmt.Fprintf(stderr, "docmove: --format must be text, json, or github\n%s", checkUsage)
 		return 2
 	}
-	if summary && format == "json" {
+	if format == "github" {
+		stderr = githubPlainOutput{stderr}
+	}
+	if summary && format != "text" {
 		fmt.Fprintln(stderr, "docmove: --summary requires text output")
 		return 2
 	}
@@ -127,9 +130,12 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		base = ""
 	}
 	var writeErr error
-	if format == "json" {
+	switch format {
+	case "json":
 		writeErr = writeCheckJSON(stdout, len(files), base, findings)
-	} else {
+	case "github":
+		writeErr = writeCheckGitHub(stdout, dir, len(files), base, allFindings, findings)
+	default:
 		writeErr = writeCheckText(stdout, len(files), base, allFindings, findings, summary, limit)
 	}
 	if writeErr != nil {
