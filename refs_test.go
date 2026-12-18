@@ -84,3 +84,35 @@ func TestRefsUsageAndInvalidRoot(t *testing.T) {
 		t.Fatalf("bad root: status %d, stdout %q, stderr %q", code, out, stderr)
 	}
 }
+
+func TestRefsListsDirectoryAndDescendants(t *testing.T) {
+	root := t.TempDir()
+	put(t, root, "README.md", "[Folder](old/guides/)\n[Page](old/guides/start.md#install)\n[Image](old/guides/assets/map.svg)\n[Other](old/guides-archive/start.md)\n[Routed](/start/)\n")
+	put(t, root, "routes.json", `{"/start/":"old/guides/start.md"}`)
+
+	code, out, stderr := callRefsCLI("refs", "--root", root, "--routes", "routes.json", "./old/guides/")
+	want := "README.md:1: \"old/guides/\"\n" +
+		"README.md:2: \"old/guides/start.md#install\"\n" +
+		"README.md:3: \"old/guides/assets/map.svg\"\n" +
+		"README.md:5: \"/start/\"\n"
+	if code != 0 || out != want || stderr != "" {
+		t.Fatalf("refs: status %d, stdout %q, stderr %q", code, out, stderr)
+	}
+
+	code, out, stderr = callRefsCLI("refs", "--root", root, "./old/guides/start.md#install")
+	if code != 0 || out != "README.md:2: \"old/guides/start.md#install\"\n" || stderr != "" {
+		t.Fatalf("refs with shell-style path: status %d, stdout %q, stderr %q", code, out, stderr)
+	}
+
+	code, out, stderr = callRefsCLI("refs", "--root", root, "old/guides/#install")
+	if code != 2 || out != "" || !strings.Contains(stderr, "a directory selector cannot have a heading") {
+		t.Fatalf("refs with directory heading: status %d, stdout %q, stderr %q", code, out, stderr)
+	}
+}
+
+func TestRefsFailsWhenNoDocumentsWereScanned(t *testing.T) {
+	code, out, stderr := callRefsCLI("refs", "--root", t.TempDir(), "target.md")
+	if code != 1 || out != "" || !strings.Contains(stderr, "no documentation files scanned") {
+		t.Fatalf("empty scan: status %d, stdout %q, stderr %q", code, out, stderr)
+	}
+}

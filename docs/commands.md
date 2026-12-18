@@ -64,10 +64,13 @@ link on GitHub, not the heading's display text.
 ```sh
 docmove refs docs/guide.md
 docmove refs 'docs/guide.md#install'
+docmove refs docs/guides/
 ```
 
 The first command lists links to the file, including links to its headings.
-The second only lists links to the named heading. Each result shows the source
+The second only lists links to the named heading. Use a trailing slash to see
+links to a folder and anything inside it, even if the folder was already moved.
+Each result shows the source
 file and line. For reference-style links it shows the definition line. It can
 find links to a missing destination and never writes files. To include published
 site URLs, pass the same [route map](checks.md#check-published-site-routes) you'd
