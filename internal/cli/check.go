@@ -17,11 +17,12 @@ import (
 	"github.com/Rookyard/docmove/internal/workspace"
 )
 
-const checkUsage = "Usage: docmove check [--root DIR] [--changed [--base REF]] [--format text|json] [--summary] [--routes FILE.json] [--allow-partial-mdx]\n"
+const checkUsage = "Usage: docmove check [--root DIR] [--changed [--base REF]] [--format text|json] [--summary | --limit N] [--routes FILE.json] [--allow-partial-mdx]\n"
 
 func runCheck(args []string, stdout, stderr io.Writer) int {
 	var dir, base, format, routeFile string
 	var changed, summary, allowPartialMDX bool
+	var limit int
 	flags := flag.NewFlagSet("check", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&dir, "root", ".", "directory containing the docs")
@@ -30,6 +31,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	flags.StringVar(&format, "format", "text", "output format: text or json")
 	flags.StringVar(&routeFile, "routes", "", "map of published URL paths to Markdown files")
 	flags.BoolVar(&summary, "summary", false, "show counts without file and line details")
+	flags.IntVar(&limit, "limit", 0, "maximum number of details per group (0 means all)")
 	flags.BoolVar(&allowPartialMDX, "allow-partial-mdx", false, "warn instead of failing on partially scanned MDX files")
 	if err := flags.Parse(args); err == flag.ErrHelp {
 		fmt.Fprint(stdout, checkUsage)
@@ -48,6 +50,14 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	}
 	if summary && format == "json" {
 		fmt.Fprintln(stderr, "docmove: --summary requires text output")
+		return 2
+	}
+	if limit < 0 {
+		fmt.Fprintln(stderr, "docmove: --limit must be zero or positive")
+		return 2
+	}
+	if limit > 0 && (format != "text" || summary) {
+		fmt.Fprintln(stderr, "docmove: --limit requires detailed text output")
 		return 2
 	}
 	var baseGiven bool
@@ -120,7 +130,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	if format == "json" {
 		writeErr = writeCheckJSON(stdout, len(files), base, findings)
 	} else {
-		writeErr = writeCheckText(stdout, len(files), base, allFindings, findings, summary)
+		writeErr = writeCheckText(stdout, len(files), base, allFindings, findings, summary, limit)
 	}
 	if writeErr != nil {
 		fmt.Fprintf(stderr, "docmove: write check results: %v\n", writeErr)

@@ -14,6 +14,10 @@ or check whether another website is up.
 
 The first line gives the counts. Use `docmove check --summary` for just the
 counts and the same exit status, without the file and line details.
+Use `docmove check --limit 10` if you want a few examples without dumping
+the whole list. The limit is per group, so broken links can't crowd out
+unverifiable ones. The counts and exit status still cover the full scan.
+
 If there are no Markdown files to scan, the check exits with status 1, even
 with `--changed`, `--summary`, or JSON output. Check your `--root` if you
 expected files.

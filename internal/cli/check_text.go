@@ -5,7 +5,7 @@ import (
 	"io"
 )
 
-func writeCheckText(out io.Writer, checked int, base string, all, findings []checkFinding, summary bool) error {
+func writeCheckText(out io.Writer, checked int, base string, all, findings []checkFinding, summary bool, limit int) error {
 	broken, unknown := 0, 0
 	for _, finding := range findings {
 		if finding.err == nil {
@@ -41,26 +41,37 @@ func writeCheckText(out io.Writer, checked int, base string, all, findings []che
 		if base != "" {
 			label = "New broken local links:"
 		}
-		if err := writeCheckGroup(out, label, findings, false); err != nil {
+		if err := writeCheckGroup(out, label, findings, false, limit); err != nil {
 			return err
 		}
 	}
 	if unknown != 0 {
-		return writeCheckGroup(out, "Unverifiable links:", findings, true)
+		return writeCheckGroup(out, "Unverifiable links:", findings, true, limit)
 	}
 	return nil
 }
 
-func writeCheckGroup(out io.Writer, label string, findings []checkFinding, unknown bool) error {
+func writeCheckGroup(out io.Writer, label string, findings []checkFinding, unknown bool, limit int) error {
 	if _, err := fmt.Fprintln(out, "\n"+label); err != nil {
 		return err
 	}
+	shown, omitted := 0, 0
 	for _, finding := range findings {
-		if (finding.err != nil) == unknown {
-			if _, err := fmt.Fprintln(out, finding); err != nil {
-				return err
-			}
+		if (finding.err != nil) != unknown {
+			continue
 		}
+		if limit > 0 && shown == limit {
+			omitted++
+			continue
+		}
+		if _, err := fmt.Fprintln(out, finding); err != nil {
+			return err
+		}
+		shown++
+	}
+	if omitted != 0 {
+		_, err := fmt.Fprintf(out, "  %d more not shown. Remove --limit to see all.\n", omitted)
+		return err
 	}
 	return nil
 }
