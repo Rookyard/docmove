@@ -85,3 +85,43 @@ func TestReviewedPlanStopsOnOccupiedNewDestination(t *testing.T) {
 	}
 	assertFile(t, readme, text)
 }
+
+func TestReviewedPlanUsesCustomDestination(t *testing.T) {
+	dir := t.TempDir()
+	readme := "# Workbench\n\n[How to install](#installation)\n\n## Installation\n\n" +
+		strings.Repeat("Check that the binary is installed in the proper folder.\n", 10)
+	source := put(t, dir, "README.md", readme)
+	incoming := put(t, dir, "notes.md", "[Help](README.md#installation).\n")
+	var out, diag bytes.Buffer
+	invoke := func(args ...string) int {
+		out.Reset()
+		diag.Reset()
+		return runPlan(append([]string{"--root", dir}, args...), &out, &diag)
+	}
+	if code := invoke(); code != 0 {
+		t.Fatal(diag.String())
+	}
+	var proposal refactorPlan
+	if err := json.Unmarshal(out.Bytes(), &proposal); err != nil {
+		t.Fatal(err)
+	}
+	if len(proposal.Moves) != 1 {
+		t.Fatalf("unexpected plan: %+v", proposal)
+	}
+	proposal.Moves[0].Destination = "guide/setup.md"
+	data, err := json.Marshal(proposal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := put(t, dir, "plan.json", string(data))
+	if code := invoke("--file", name); code != 0 || !strings.Contains(out.String(), "+++ b/guide/setup.md") {
+		t.Fatalf("preview: %d, stdout %q, stderr %q", code, out.String(), diag.String())
+	}
+	assertFile(t, source, readme)
+	assertRefactorAbsent(t, dir, "guide")
+	if code := invoke("--file", name, "--apply"); code != 0 {
+		t.Fatal(diag.String())
+	}
+	assertFile(t, incoming, "[Help](guide/setup.md#installation).\n")
+	assertRefactorAbsent(t, dir, "docs/installation.md")
+}

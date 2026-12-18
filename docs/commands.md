@@ -136,6 +136,9 @@ docmove plan --file plan.json --apply
 
 The first line saves suggested README section splits. Open `plan.json` and set
 `"enabled": false` on anything you want to skip before the second line.
+Change a move's `destination` to put it somewhere else, then preview the
+edited plan. If one move changes a section another move needs, replay stops
+before writing anything.
 Docmove then shows one diff for the remaining splits. This isn't a batch
 file for merge or relocate. If your Markdown changed after the plan was
 created, generate a new one.

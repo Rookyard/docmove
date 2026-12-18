@@ -108,14 +108,8 @@ func runReviewedPlan(rootName, planName string, commit bool, stdout, stderr io.W
 		if !step.Enabled {
 			continue
 		}
-		oneTarget := func(path string) error {
-			if path != step.Destination {
-				return errors.New("not the requested destination")
-			}
-			return newPath(path)
-		}
-		move, reason := chooseRefactor(tree, oneTarget, extract)
-		if move == nil || move.source != step.Source || move.slug != step.Heading {
+		move, reason := chooseRefactorTarget(tree, newPath, extract, &step)
+		if move == nil {
 			return fmt.Errorf("cannot replay %s#%s → %s: %s", step.Source, step.Heading, step.Destination, reason)
 		}
 		destinations[move.dest] = move.source

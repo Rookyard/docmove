@@ -26,6 +26,10 @@ type sectionCandidate struct {
 }
 
 func chooseRefactor(files map[string][]byte, checkDest func(string) error, plan extractor) (*refactorMove, string) {
+	return chooseRefactorTarget(files, checkDest, plan, nil)
+}
+
+func chooseRefactorTarget(files map[string][]byte, checkDest func(string) error, plan extractor, step *planEntry) (*refactorMove, string) {
 	var source string
 	for name := range files {
 		if !strings.EqualFold(name, "readme.md") && !strings.EqualFold(name, "readme.markdown") {
@@ -40,6 +44,10 @@ func chooseRefactor(files map[string][]byte, checkDest func(string) error, plan 
 		return nil, "no Markdown README at the docs root; run from the repo root or use --root."
 	}
 
+	if step != nil && step.Source != source {
+		return nil, fmt.Sprintf("expected a section from %q", source)
+	}
+
 	candidates := refactorCandidates(files[source])
 	if len(candidates) == 0 {
 		return nil, "no substantial standalone README sections. Use extract to choose a section manually."
@@ -47,6 +55,12 @@ func chooseRefactor(files map[string][]byte, checkDest func(string) error, plan 
 	var firstBlocker string
 	for _, c := range candidates {
 		dest := "docs/" + c.Slug + ".md"
+		if step != nil {
+			if c.Slug != step.Heading {
+				continue
+			}
+			dest = step.Destination
+		}
 		var blocker string
 		for name := range files {
 			if strings.EqualFold(name, dest) {
@@ -93,6 +107,9 @@ func chooseRefactor(files map[string][]byte, checkDest func(string) error, plan 
 		}
 		reason = fmt.Sprintf("%s, %d nonblank lines, %d words", reason, c.lines, c.words)
 		return &refactorMove{source, c.Slug, dest, reason, after}, ""
+	}
+	if firstBlocker == "" && step != nil {
+		return nil, fmt.Sprintf("section #%s is no longer a standalone candidate; check earlier moves", step.Heading)
 	}
 	return nil, firstBlocker + ". Use extract to choose a move manually."
 }
