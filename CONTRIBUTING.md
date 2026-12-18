@@ -22,16 +22,24 @@ approval before merging.
 
 ## Where to start
 
+- [`main.go`](main.go) is the CLI entry point. It keeps `go run .` and
+  `go install github.com/Rookyard/docmove@latest` working.
+- [`internal/cli`](internal/cli) owns commands and coordinates edits.
+  Start with [`check.go`](internal/cli/check.go) for link checking,
+  [`move.go`](internal/cli/move.go) for file moves, or
+  [`plan.go`](internal/cli/plan.go) for reviewable move plans.
+- [`internal/rewrite`](internal/rewrite) transforms Markdown in memory: extract,
+  merge, relocate, and autolink. It doesn’t open or write files.
 - [`internal/markdown`](internal/markdown) parses headings, anchors, and link
-  destinations. The parser tests live beside it. It doesn't read your files
-  or decide where a link should go.
-- [`main.go`](main.go) dispatches the CLI and loads the Markdown workspace.
-  [`check.go`](check.go), [`changed_check.go`](changed_check.go), and
-  [`refs.go`](refs.go) report link problems, compare against Git, and find
-  incoming links.
-- [`move.go`](move.go), [`extract.go`](extract.go), and
-  [`structure.go`](structure.go) plan edits and update references.
-  [`edit_check.go`](edit_check.go) checks the proposed result before a write.
+  destinations. It doesn't read files or decide where a link should go.
+- [`internal/linkpath`](internal/linkpath) resolves local link paths.
+- [`internal/workspace`](internal/workspace) scans and stages files inside
+  the docs root.
+- [`internal/preview`](internal/preview) writes edit summaries and diffs.
+- [`internal/mkdocs`](internal/mkdocs) plans updates to MkDocs navigation.
+- [`internal/textedit`](internal/textedit) applies ordered byte-range replacements.
+
+Tests live beside the code they cover.
 
 To report a weird link or heading, include the command and the smallest two
 Markdown files that reproduce it. Use [the examples](examples) to try a
