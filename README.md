@@ -2,16 +2,16 @@
   <img src="docs/logo.svg" width="104" height="104" alt="Docmove logo">
 </p>
 <h1 align="center">Docmove</h1>
-<p align="center"><strong>Move Markdown. Keep the links.</strong></p>
+<p align="center"><strong>Move Markdown.</strong></p>
 <p align="center">
   <a href="#demo">Demo</a> ·
   <a href="#quickstart">Quickstart</a> ·
   <a href="#what-it-handles">What it handles</a>
 </p>
 
-Docmove is a command-line tool for reorganizing documentation. Its first
-command pulls a section out of one Markdown file and puts it in another,
-updating relative links and images along the way.
+Docmove is a command-line tool for reorganizing documentation. It's built to be fast, secure, and providable for your topic.
+Docmove is made for existing projects with messy documentation, but it's also great at 
+continuously editing documentation throughout development to keep things clean and fast!
 
 Say your README started as a quickstart and turned into a manual. To move
 Installation and its subsections into their own page:
@@ -20,13 +20,13 @@ Installation and its subsections into their own page:
 docmove extract 'README.md#installation' docs/install.md
 ```
 
-That prints a diff. Nothing changes on disk unless you add `--apply`.
+And poof. Instantly refactored into a new document with all your past info still there :)
 
 ## Demo
 
 [<img src="docs/demo.png" alt="Live Docmove run: the terminal reports three updated files alongside the shortened README, the new install guide, and the updated checklist">](https://raw.githubusercontent.com/Rookyard/docmove/main/docs/demo.mp4)
 
-[Watch the 27-second screen recording (MP4)](https://raw.githubusercontent.com/Rookyard/docmove/main/docs/demo.mp4). One terminal command moves the guide and updates the checklist link.
+[Watch the 27-second screen recording (MP4)](https://raw.githubusercontent.com/Rookyard/docmove/main/docs/demo.mp4). 
 
 <details>
 <summary>See the original README before the move</summary>
@@ -83,9 +83,9 @@ review the diff first.
 go test ./...
 ```
 
-Extraction is the first piece. The broader goal is a toolkit for
+Documove's goal is achieving a modern toolkit for
 auditing, reorganizing, and starting docs trees. If Docmove gets a link
 wrong, [open an issue](https://github.com/Rookyard/docmove/issues/new)
-with the command and a small example.
+
 
 Built at [Rookyard](https://github.com/Rookyard).
