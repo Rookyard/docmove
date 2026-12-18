@@ -26,12 +26,14 @@ const usage = `Usage:
   docmove move     [--root DIR] [--dry-run | --apply] SOURCE DEST
   docmove check    [--root DIR] [--changed [--base REF]] [--summary | --format json]
   docmove refs     [--root DIR] [--routes FILE.json] FILE[#heading] | DIR/
+  docmove refs     [--root DIR] [--routes FILE.json] --outgoing FILE
   docmove plan     [--root DIR] [--file PLAN.json [--apply]]
 
 Extract moves a section to a new file. Relocate appends it to an existing file.
 Merge combines whole Markdown files. Refactor suggests a README cleanup.
 Move updates Markdown links and MkDocs navigation. Check reports broken local links.
-Refs lists incoming links. Plan prints editable JSON; --file previews enabled moves.
+Refs lists incoming links or inspects outgoing links from one page.
+Plan prints editable JSON; --file previews enabled moves.
 Nothing is written without --apply. --root defaults to the current directory.
 For route maps, redirects, and other command options, run docmove <command> --help.
 `

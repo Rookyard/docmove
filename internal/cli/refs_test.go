@@ -118,3 +118,64 @@ func TestRefsFailsWhenNoDocumentsWereScanned(t *testing.T) {
 		t.Fatalf("empty scan: status %d, stdout %q, stderr %q", code, out, stderr)
 	}
 }
+
+func TestOutgoingRefsReportsLocalAndUncheckedLinks(t *testing.T) {
+	root := t.TempDir()
+	readme := "# Home\n" +
+		"[Install](guide.md#install) [Again](guide.md#install)\n" +
+		"[Missing heading](guide.md#missing)\n" +
+		"[Missing file](gone.md)\n" +
+		"[Published](/guide/#install)\n" +
+		"[MDX](details.mdx#generated) [Browser](guide.md#L12)\n" +
+		"[Remote](https://example.org/) [Outside](../../outside.md)\n\n" +
+		"<img src='../assets/map.svg'>\n\n" +
+		"[Ref][guide]\n\n" +
+		"[guide]: guide.md\n\n" +
+		"```md\n[Example](gone.md)\n```\n"
+	readmePath := put(t, root, "docs/README.md", readme)
+	put(t, root, "docs/guide.md", "# Install\n")
+	put(t, root, "docs/details.mdx", "# Details\n")
+	put(t, root, "assets/map.svg", "<svg/>")
+	put(t, root, "routes.json", `{"/guide/":"docs/guide.md"}`)
+	code, out, stderr := callRefsCLI("refs", "--root", root, "--routes", "routes.json", "--outgoing", "./docs/README.md")
+	want := `docs/README.md:2: "guide.md#install" -> "docs/guide.md#install" (heading found)
+docs/README.md:2: "guide.md#install" -> "docs/guide.md#install" (heading found)
+docs/README.md:3: "guide.md#missing" -> "docs/guide.md#missing" (missing heading)
+docs/README.md:4: "gone.md" -> "docs/gone.md" (missing local path)
+docs/README.md:5: "/guide/#install" -> "docs/guide.md#install" (heading found)
+docs/README.md:6: "details.mdx#generated" -> "docs/details.mdx#generated" (local path found; fragment not checked)
+docs/README.md:6: "guide.md#L12" -> "docs/guide.md" (local path found; fragment not checked)
+docs/README.md:7: "https://example.org/" external; not checked
+docs/README.md:7: "../../outside.md" unsupported target; not checked
+docs/README.md:9: "../assets/map.svg" -> "assets/map.svg" (local path found)
+docs/README.md:13: "guide.md" -> "docs/guide.md" (local path found)
+`
+	if code != 0 || out != want || stderr != "" {
+		t.Fatalf("outgoing: status %d, stdout %q, stderr %q", code, out, stderr)
+	}
+	assertFile(t, readmePath, readme)
+}
+
+func TestOutgoingRefsRequiresOneExistingDocument(t *testing.T) {
+	root := t.TempDir()
+	put(t, root, "notes.md", "# Notes\n")
+	put(t, root, "page.mdx", "[Notes](notes.md)\n\n<Component href='gone.md' />\n")
+	for _, args := range [][]string{nil, {"notes.md", "page.mdx"}, {"notes.md#heading"}, {"docs/"}, {"file.html"}} {
+		code, out, stderr := callRefsCLI(append([]string{"refs", "--root", root, "--outgoing"}, args...)...)
+		if code != 2 || out != "" || !strings.Contains(stderr, refsUsage) {
+			t.Errorf("args %v: status %d, stdout %q, stderr %q", args, code, out, stderr)
+		}
+	}
+	code, out, stderr := callRefsCLI("refs", "--root", root, "--outgoing", "missing.md")
+	if code != 1 || out != "" || !strings.Contains(stderr, "must be an existing regular file") {
+		t.Fatalf("missing source: status %d, stdout %q, stderr %q", code, out, stderr)
+	}
+	code, out, stderr = callRefsCLI("refs", "--root", root, "--outgoing", "notes.md")
+	if code != 0 || out != "No supported outgoing references found in \"notes.md\".\n" || stderr != "" {
+		t.Fatalf("no links: status %d, stdout %q, stderr %q", code, out, stderr)
+	}
+	code, out, stderr = callRefsCLI("refs", "--root", root, "--outgoing", "page.mdx")
+	if code != 0 || out != "page.mdx:1: \"notes.md\" -> \"notes.md\" (local path found)\nSome MDX content was not scanned.\n" || stderr != "" {
+		t.Fatalf("MDX: status %d, stdout %q, stderr %q", code, out, stderr)
+	}
+}

@@ -18,14 +18,17 @@ import (
 	"github.com/Rookyard/docmove/internal/workspace"
 )
 
-const refsUsage = "Usage: docmove refs [--root DIR] [--routes FILE.json] FILE[#heading] | DIR/\n"
+const refsUsage = "Usage: docmove refs [--root DIR] [--routes FILE.json] FILE[#heading] | DIR/\n" +
+	"       docmove refs [--root DIR] [--routes FILE.json] --outgoing FILE\n"
 
 func runRefs(args []string, stdout, stderr io.Writer) int {
 	var dir, routeFile string
+	var outgoing bool
 	flags := flag.NewFlagSet("refs", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&dir, "root", ".", "directory containing the docs")
 	flags.StringVar(&routeFile, "routes", "", "map of published URL paths to Markdown files")
+	flags.BoolVar(&outgoing, "outgoing", false, "inspect links from one Markdown or MDX file")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			fmt.Fprint(stdout, refsUsage)
@@ -43,7 +46,11 @@ func runRefs(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "docmove: %v\n%s", err, refsUsage)
 		return 2
 	}
-	if err := listRefs(filepath.Clean(dir), selector, routeFile, stdout); err != nil {
+	if outgoing && (selector.folder || selector.fragment != "" || !workspace.LinkDocPath(selector.name)) {
+		fmt.Fprintf(stderr, "docmove: --outgoing requires one Markdown or MDX file, without a heading\n%s", refsUsage)
+		return 2
+	}
+	if err := listRefs(filepath.Clean(dir), selector, routeFile, outgoing, stdout); err != nil {
 		fmt.Fprintf(stderr, "docmove: %v\n", err)
 		return 1
 	}
@@ -99,7 +106,7 @@ func (selector refSelector) String() string {
 	return selector.name
 }
 
-func listRefs(dir string, selector refSelector, routeFile string, out io.Writer) error {
+func listRefs(dir string, selector refSelector, routeFile string, outgoing bool, out io.Writer) error {
 	info, err := os.Lstat(dir)
 	if err != nil {
 		return fmt.Errorf("open docs root: %w", err)
@@ -116,6 +123,9 @@ func listRefs(dir string, selector refSelector, routeFile string, out io.Writer)
 	routes, err := readSiteRoutes(root, routeFile)
 	if err != nil {
 		return err
+	}
+	if outgoing {
+		return printOutgoingRefs(out, root, selector.name, routes)
 	}
 	docs, err := workspace.ReadLinkDocs(root)
 	if err != nil {
