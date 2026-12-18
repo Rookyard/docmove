@@ -82,21 +82,21 @@ func workspaceEdit(cmd command, stdout, stderr io.Writer, propose func(*os.Root,
 		return nil
 	}
 	fmt.Fprintln(stderr, "Proposed:", edit.reason)
-	if len(edit.removed) != 0 {
-		if !cmd.apply {
-			return previewStructuralChanges(stdout, files, edit.after, edit.removed)
+	changed := changedFiles(files, edit.after)
+	if !cmd.apply {
+		if err := previewStructuralChanges(stdout, files, edit.after, edit.removed); err != nil {
+			return err
 		}
+	}
+	if err := reviewEdit(stdout, root, files, edit.after, edit.removed, cmd.apply); err != nil || !cmd.apply {
+		return err
+	}
+	if len(edit.removed) != 0 {
 		if err := applyStructuralChanges(root, files, edit.after, edit.removed); err != nil {
 			return err
 		}
-	} else {
-		changed := changedFiles(files, edit.after)
-		if !cmd.apply {
-			return preview(stdout, files, edit.after, changed)
-		}
-		if err := applyReviewed(root, files, edit.after, changed, edit.created); err != nil {
-			return err
-		}
+	} else if err := applyReviewed(root, files, edit.after, changed, edit.created); err != nil {
+		return err
 	}
 	fmt.Fprintf(stdout, "Updated %d file(s).\n", len(changedFiles(files, edit.after))+len(edit.removed))
 	return nil
@@ -207,35 +207,5 @@ func hasStaticSiteConfig(root *os.Root) bool {
 }
 
 func addsBrokenLinks(root *os.Root, files map[string][]byte, edit *autoEdit) bool {
-	tree := make(map[string][]byte, len(files))
-	for name, data := range files {
-		tree[name] = data
-	}
-	for name, data := range edit.after {
-		tree[name] = data
-	}
-	for _, name := range edit.removed {
-		delete(tree, name)
-	}
-	type issue struct{ source, target, fragment, raw string }
-	known := make(map[issue]int)
-	for _, f := range checkDocs(files, func(name string) pathCheck { return checkPath(root, name) }) {
-		known[issue{f.source, f.target, f.fragment, f.raw}]++
-	}
-	for _, f := range checkDocs(tree, func(name string) pathCheck {
-		if _, exists := tree[name]; exists {
-			return pathCheck{file: true}
-		}
-		if slices.Contains(edit.removed, name) {
-			return pathCheck{missing: true}
-		}
-		return checkPath(root, name)
-	}) {
-		k := issue{f.source, f.target, f.fragment, f.raw}
-		if known[k] == 0 {
-			return true
-		}
-		known[k]--
-	}
-	return false
+	return len(editFindings(root, files, edit.after, edit.removed, samePath, nil)) > 0
 }

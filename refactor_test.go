@@ -52,6 +52,7 @@ func TestRefactorPreviewAndApply(t *testing.T) {
 	usage := "## Usage\n\n" + refactorBody("usage", 32)
 	readme := put(t, dir, "README.md", start+installation+usage)
 	note := put(t, dir, "notes.md", "[First run](README.md#first-run)\n")
+	put(t, dir, "images/layout.svg", "<svg/>")
 
 	code, diff, stderr := runRefactor(t, dir)
 	if code != 0 {

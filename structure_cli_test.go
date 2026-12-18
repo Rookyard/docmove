@@ -24,6 +24,7 @@ func TestMergeCLI(t *testing.T) {
 			root := t.TempDir()
 			install := put(t, root, "install.md", "# Install\n\n![Icon](assets/logo.png)\n")
 			usage := put(t, root, "usage.md", "# Usage\n\nUse the command.\n")
+			put(t, root, "assets/logo.png", "test image")
 			index := put(t, root, "README.md", "[install](install.md#install) and [usage](usage.md)\n")
 			if existing {
 				put(t, root, "docs/guide.md", "# Guide\n\nThe original guide.\n")

@@ -90,7 +90,12 @@ func (cmd command) rearrange(root *os.Root, stdout, stderr io.Writer) error {
 		fmt.Fprintln(stderr, "warning:", warning)
 	}
 	if !cmd.apply {
-		return previewStructuralChanges(stdout, before, after, deleted)
+		if err := previewStructuralChanges(stdout, before, after, deleted); err != nil {
+			return err
+		}
+	}
+	if err := reviewEdit(stdout, root, before, after, deleted, cmd.apply); err != nil || !cmd.apply {
+		return err
 	}
 	if err := applyStructuralChanges(root, before, after, deleted); err != nil {
 		return err
@@ -121,6 +126,9 @@ func checkStructuralDeletes(root *os.Root, deleted []string) error {
 func previewStructuralChanges(stdout io.Writer, before, after map[string][]byte, deleted []string) error {
 	changed := append(changedFiles(before, after), deleted...)
 	slices.Sort(changed)
+	if err := previewSummary(stdout, before, after, deleted); err != nil {
+		return err
+	}
 	return preview(stdout, before, after, changed)
 }
 

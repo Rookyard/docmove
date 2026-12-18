@@ -15,7 +15,7 @@ func TestMoveFilePreviewAndApply(t *testing.T) {
 	old := "docs/a/guide.md"
 	next := "docs/manual/pages/renamed.md"
 	guide := "# Guide\n\n![logo](../assets/a%20b.png) [same](#guide) [self](guide.md#guide)\n"
-	index := "[Read](a/guide.md?x=1&amp;y=2#guide) [old reference]\n\n[old reference]: <a/guide.md#guide> \"title\"\n\n[absolute](/docs/a/guide.md) [remote](https://example.test/a/guide.md)\n"
+	index := "[Read](a/guide.md?x=1&amp;y=2#guide) [old reference]\n\n[old reference]: <a/guide.md#guide> \"title\"\n\n[rooted](/docs/a/guide.md?tab=one#guide) [remote](https://example.test/a/guide.md)\n"
 	putMove(t, root, old, guide, 0o640)
 	putMove(t, root, "docs/index.md", index, 0o644)
 	putMove(t, root, "docs/assets/a b.png", "contents", 0o644)
@@ -37,6 +37,7 @@ func TestMoveFilePreviewAndApply(t *testing.T) {
 	assertMoveFile(t, root, next, "# Guide\n\n![logo](../../assets/a%20b.png) [same](#guide) [self](renamed.md#guide)\n")
 	want := strings.ReplaceAll(index, "(a/guide.md", "(manual/pages/renamed.md")
 	want = strings.ReplaceAll(want, "<a/guide.md", "<manual/pages/renamed.md")
+	want = strings.ReplaceAll(want, "(/docs/a/guide.md?tab=one#guide)", "(/docs/manual/pages/renamed.md?tab=one#guide)")
 	assertMoveFile(t, root, "docs/index.md", want)
 	assertMoveMode(t, root, next, 0o640)
 }

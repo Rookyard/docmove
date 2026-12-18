@@ -13,6 +13,7 @@ func TestExtractCLI(t *testing.T) {
 	dir := t.TempDir()
 	readme := put(t, dir, "README.md", "# Guide\n\n## Install\n\n![Diagram](assets/setup.png)\n\n## Usage\n\nKeep this.\n")
 	note := put(t, dir, "notes.md", "[Setup](README.md#install)\n")
+	put(t, dir, "assets/setup.png", "test image")
 	dest := filepath.Join(dir, "docs", "install.md")
 	if err := os.Chmod(readme, 0o640); err != nil {
 		t.Fatal(err)

@@ -225,8 +225,17 @@ func (m fileMove) run(stdout, stderr io.Writer) error {
 	}
 
 	changed := changedFiles(before, after)
+	paths := make(editPaths)
+	for _, entry := range entries {
+		paths[entry.name] = pathCheck{missing: true}
+		paths.add(m.rebase(entry.name), !entry.info.IsDir())
+	}
+	findings := editFindings(root, before, after, nil, m.rebase, paths)
 	if !m.apply {
-		fmt.Fprintf(stdout, "Move %q → %q\n", m.from, m.to)
+		fmt.Fprintf(stdout, "Rename %q → %q\n", m.from, m.to)
+		if err := previewSummary(stdout, before, after, nil); err != nil {
+			return err
+		}
 		a, b := make(map[string][]byte), make(map[string][]byte)
 		for _, name := range changed {
 			newName := m.rebase(name)
@@ -235,7 +244,12 @@ func (m fileMove) run(stdout, stderr io.Writer) error {
 			}
 			b[newName] = after[name]
 		}
-		return preview(stdout, a, b, changedFiles(a, b))
+		if err := preview(stdout, a, b, changedFiles(a, b)); err != nil {
+			return err
+		}
+	}
+	if err := reviewFindings(stdout, findings, m.apply); err != nil || !m.apply {
+		return err
 	}
 	if err := m.applyMove(root, entries, before, after, changed); err != nil {
 		return err
@@ -282,13 +296,19 @@ func (m fileMove) moveTarget(from, raw string) (string, error) {
 		}
 		return raw, nil
 	}
-	if u.IsAbs() || u.Host != "" || u.Path == "" || strings.HasPrefix(u.Path, "/") {
+	oldTarget, _, _, ok := checkTarget(from, raw)
+	if !ok || u.Path == "" {
 		return raw, nil
 	}
-	oldTarget := path.Join(path.Dir(from), u.Path)
 	target := m.rebase(oldTarget)
+	rooted := strings.HasPrefix(u.Path, "/")
 	rel := path.Clean(relative(path.Dir(now), target))
-	if rel == path.Clean(u.Path) {
+	if rooted {
+		if target == oldTarget {
+			return raw, nil
+		}
+		rel = target
+	} else if rel == path.Clean(u.Path) {
 		return raw, nil
 	}
 
@@ -297,7 +317,9 @@ func (m fileMove) moveTarget(from, raw string) (string, error) {
 		parts[i] = url.PathEscape(parts[i])
 	}
 	next := strings.Join(parts, "/")
-	if strings.Contains(parts[0], ":") {
+	if rooted {
+		next = "/" + next
+	} else if strings.Contains(parts[0], ":") {
 		next = "./" + next
 	}
 	if strings.HasSuffix(u.Path, "/") && !strings.HasSuffix(next, "/") {

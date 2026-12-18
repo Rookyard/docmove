@@ -266,7 +266,15 @@ func (cmd command) run(stdout, stderr io.Writer, plan extractor) error {
 	}
 	changed := changedFiles(files, after)
 	if !cmd.apply {
-		return preview(stdout, files, after, changed)
+		if err := previewSummary(stdout, files, after, nil); err != nil {
+			return err
+		}
+		if err := preview(stdout, files, after, changed); err != nil {
+			return err
+		}
+	}
+	if err := reviewEdit(stdout, root, files, after, nil, cmd.apply); err != nil || !cmd.apply {
+		return err
 	}
 	if err := apply(root, files, after, changed, cmd.dest, source.Mode().Perm()); err != nil {
 		return err

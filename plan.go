@@ -129,7 +129,15 @@ func runReviewedPlan(rootName, planName string, commit bool, stdout, stderr io.W
 		return nil
 	}
 	if !commit {
-		return preview(stdout, before, tree, changed)
+		if err := previewSummary(stdout, before, tree, nil); err != nil {
+			return err
+		}
+		if err := preview(stdout, before, tree, changed); err != nil {
+			return err
+		}
+	}
+	if err := reviewEdit(stdout, root, before, tree, nil, commit); err != nil || !commit {
+		return err
 	}
 	if err := applyReviewed(root, before, tree, changed, destinations); err != nil {
 		return err
