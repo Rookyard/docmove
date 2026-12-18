@@ -4,8 +4,11 @@ Start from the repo root, or add `--root path/to/repo`. File paths you give
 Docmove are relative to that root. Use forward slashes, even on Windows, and
 quote paths with spaces.
 
-The first run prints a diff. Look at what moves and where the links end up.
-Add `--apply` to actually write it. `--dry-run` is the same as leaving
+The first run shows what will be renamed, created, or deleted, then prints the
+diff and checks it for new broken local links. Breakage is reported at the file
+and line it would have after the edit. `--apply` checks again before writing
+and stops if the edit would break a link that worked before. An unrelated link
+that was already broken won’t block the edit. `--dry-run` is the same as leaving
 `--apply` off. These examples use the files in the
 [Workbench](../examples/combine) and [messy README](../examples/messy) samples.
 Try each on a fresh copy if you're applying more than one.
@@ -62,7 +65,8 @@ docmove move docs/reference docs/handbook/reference
 ```
 
 The destination must not exist. This moves files, fixes relative Markdown links
-and images, and updates static paths in MkDocs `nav`. To keep track of published
+and images (including repo-rooted links such as `/docs/setup.md#install`), and
+updates static paths in MkDocs `nav`. To keep track of published
 pages that changed location:
 
 ```sh
@@ -118,8 +122,9 @@ created, generate a new one.
 
 ## Before you apply
 
-- Start from a clean Git working tree or copy. Writes happen file by file,
-  so keep Git around to review or undo the result.
+- Start from a clean Git working tree or backup. Writes happen file by file.
+  If you need to undo an apply, check `git status` and `git diff`, restore only
+  the tracked paths it changed, and remove only the new files it created.
 - Docmove scans `.md` and `.markdown`, skips symlinks and hidden paths, and
   ignores `vendor` and `node_modules`. New-file writes can require a
   filesystem that supports hard links.

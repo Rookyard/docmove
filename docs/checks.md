@@ -6,7 +6,7 @@
 docmove check
 ```
 
-Run this after a docs move or on its own. It checks relative Markdown links
+Run this after a docs move or on its own. It checks relative and repo-rooted Markdown links
 and images, including local heading anchors. A broken link is reported with
 its file and line, and the command exits with status 1. It doesn't edit anything
 or check whether another website is up.
