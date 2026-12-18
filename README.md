@@ -5,6 +5,7 @@
 <p align="center"><strong>Move Markdown.</strong></p>
 <p align="center">
   <a href="#demo">Demo</a> ·
+  <a href="#install">Install</a> ·
   <a href="#quickstart">Quickstart</a> ·
   <a href="#what-it-handles">What it handles</a>
 </p>
@@ -36,6 +37,32 @@ That shows you the diff first. Add `--apply` when you want to write the changes.
 ![Workbench README before extraction, with Installation and First run still in the same file](docs/before.png)
 
 </details>
+
+## Install
+
+Download an archive from [GitHub Releases](https://github.com/Rookyard/docmove/releases).
+You don't need Go to run it.
+
+| System | Archive |
+| --- | --- |
+| macOS, Apple silicon | `docmove_v0.1.0_darwin_arm64.tar.gz` |
+| macOS, Intel | `docmove_v0.1.0_darwin_amd64.tar.gz` |
+| Linux, x86-64 | `docmove_v0.1.0_linux_amd64.tar.gz` |
+| Linux, ARM64 | `docmove_v0.1.0_linux_arm64.tar.gz` |
+| Windows, x86-64 | `docmove_v0.1.0_windows_amd64.zip` |
+
+For example, on an Apple silicon Mac:
+
+```sh
+mkdir docmove-bin
+tar -xzf docmove_v0.1.0_darwin_arm64.tar.gz -C docmove-bin
+./docmove-bin/docmove --version
+```
+
+On Windows, extract the ZIP and run `.\docmove.exe --version` in PowerShell
+from the extracted folder. To run `docmove` from anywhere, put the extracted
+binary in a directory on your PATH. Each release includes `checksums.txt`
+with the SHA-256 hashes of the archives.
 
 ## Quickstart
 
@@ -87,6 +114,18 @@ that point to the old location or need a new path from the moved file. It also
 updates static `nav` entries in `mkdocs.yml` or `mkdocs.yaml`.
 Review the preview, then add `--apply`.
 
+If old URLs are already public, keep a map of the files you moved:
+
+```sh
+docmove move docs/setup.md docs/getting-started.md --redirects redirects.json
+```
+
+The preview includes changes to the JSON map. With `--apply`, Docmove writes
+or merges it alongside the move. The map uses paths relative to the docs
+workspace, not URLs, and only includes Markdown pages. See
+[turning a move map into Netlify redirects](docs/netlify-redirects.md)
+for an example.
+
 ## Review a batch before applying it
 
 ```sh
@@ -105,9 +144,59 @@ If the Markdown files change before you apply the plan, generate a fresh one.
 ./docmove check
 ```
 
-Run it from the repo root after building Docmove. It reports missing local
-files and Markdown headings as `file:line`, exits with status 1 if it finds any,
-and doesn't write anything. It doesn't check external URLs.
+Run this from the repo root to check every Markdown file. It reports missing
+local paths and headings as `file:line`, exits with status 1 for broken links,
+and doesn't write anything or check external URLs.
+
+To flag only regressions on a branch:
+
+```sh
+docmove check --changed --base origin/main
+```
+
+`--base` defaults to `origin/main`. Docmove compares the working tree with the
+commit where HEAD and that ref last shared history. It checks for new breakage
+across the tree, so deleting a heading can still fail the check when the file
+linking to it was never touched. Fetch the base ref and enough history first;
+Docmove doesn't fetch anything.
+
+<details>
+<summary>GitHub Actions example</summary>
+
+Save as `.github/workflows/docs-links.yml`:
+
+```yaml
+name: Docs links
+on: pull_request
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Docmove
+        run: |
+          mkdir -p "$RUNNER_TEMP/docmove"
+          cd "$RUNNER_TEMP/docmove"
+          release=https://github.com/Rookyard/docmove/releases/download/v0.1.0
+          archive=docmove_v0.1.0_linux_amd64.tar.gz
+          curl -fsSLO "$release/$archive"
+          curl -fsSLO "$release/checksums.txt"
+          sha256sum --check --ignore-missing checksums.txt
+          tar -xzf "$archive"
+      - name: Check for new broken links
+        env:
+          DOCMOVE_BASE: ${{ github.event.pull_request.base.sha }}
+        run: '"$RUNNER_TEMP/docmove/docmove" check --changed --base "$DOCMOVE_BASE"'
+```
+
+</details>
 
 ## What it handles
 
@@ -130,6 +219,8 @@ review the diff first.
 ```sh
 go test ./...
 ```
+
+To build the release archives locally: `python3 release.py v0.1.0`.
 
 Documove's goal is achieving a modern toolkit for
 auditing, reorganizing, and starting docs trees. If Docmove gets a link

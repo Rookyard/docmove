@@ -20,13 +20,16 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
-const checkUsage = "Usage: docmove check [--root DIR]\n"
+const checkUsage = "Usage: docmove check [--root DIR] [--changed [--base REF]]\n"
 
 func runCheck(args []string, stdout, stderr io.Writer) int {
-	var dir string
+	var dir, base string
+	var changed bool
 	flags := flag.NewFlagSet("check", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&dir, "root", ".", "directory containing the docs")
+	flags.BoolVar(&changed, "changed", false, "report only new problems since the Git merge base")
+	flags.StringVar(&base, "base", defaultCheckBase, "Git ref to compare against with --changed")
 	if err := flags.Parse(args); err == flag.ErrHelp {
 		fmt.Fprint(stdout, checkUsage)
 		return 0
@@ -36,6 +39,12 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	}
 	if flags.NArg() != 0 || dir == "" {
 		fmt.Fprintf(stderr, "docmove: check takes no file arguments; use --root DIR\n%s", checkUsage)
+		return 2
+	}
+	var baseGiven bool
+	flags.Visit(func(f *flag.Flag) { baseGiven = baseGiven || f.Name == "base" })
+	if base == "" || baseGiven && !changed {
+		fmt.Fprintf(stderr, "docmove: --base requires --changed and a nonempty Git ref\n%s", checkUsage)
 		return 2
 	}
 	dir = filepath.Clean(dir)
@@ -60,14 +69,27 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "docmove: scan Markdown: %v\n", err)
 		return 1
 	}
-	findings := checkDocs(root, files)
+	findings := checkDocs(files, func(name string) pathCheck { return checkPath(root, name) })
+	if changed {
+		baseline, err := readCheckBaseline(dir, base)
+		if err != nil {
+			fmt.Fprintf(stderr, "docmove: %v\n", err)
+			return 1
+		}
+		old := checkDocs(baseline.files, baseline.checkPath)
+		findings = newCheckFindings(old, findings, baseline.files, files)
+	}
 	for _, finding := range findings {
 		fmt.Fprintln(stdout, finding)
 	}
 	if len(findings) != 0 {
 		return 1
 	}
-	fmt.Fprintf(stdout, "Checked %d Markdown file(s): no broken local links.\n", len(files))
+	if changed {
+		fmt.Fprintf(stdout, "Checked %d Markdown file(s): no new broken local links since the merge base with %s.\n", len(files), base)
+	} else {
+		fmt.Fprintf(stdout, "Checked %d Markdown file(s): no broken local links.\n", len(files))
+	}
 	return 0
 }
 
@@ -77,7 +99,25 @@ type pathCheck struct {
 	err     error
 }
 
-func checkDocs(root *os.Root, files map[string][]byte) []string {
+type checkFinding struct {
+	source, target, fragment, raw string
+	line                          int
+	missingPath                   bool
+	err                           error
+}
+
+func (f checkFinding) String() string {
+	switch {
+	case f.err != nil:
+		return fmt.Sprintf("%s:%d: cannot check %q: %v", f.source, f.line, f.raw, f.err)
+	case f.missingPath:
+		return fmt.Sprintf("%s:%d: broken link %q (missing path %s)", f.source, f.line, f.raw, f.target)
+	default:
+		return fmt.Sprintf("%s:%d: broken link %q (missing heading #%s in %s)", f.source, f.line, f.raw, f.fragment, f.target)
+	}
+}
+
+func checkDocs(files map[string][]byte, lookup func(string) pathCheck) []checkFinding {
 	names := make([]string, 0, len(files))
 	for name := range files {
 		names = append(names, name)
@@ -85,7 +125,7 @@ func checkDocs(root *os.Root, files map[string][]byte) []string {
 	slices.Sort(names)
 	paths := make(map[string]pathCheck)
 	anchors := make(map[string]map[string]bool)
-	var findings []string
+	var findings []checkFinding
 	for _, name := range names {
 		src := files[name]
 		line, offset := 1, 0
@@ -101,15 +141,18 @@ func checkDocs(root *os.Root, files map[string][]byte) []string {
 			}
 			state, checked := paths[target]
 			if !checked {
-				state = checkPath(root, target)
+				state = lookup(target)
 				paths[target] = state
 			}
 			targetSrc, markdown := files[target]
+			finding := checkFinding{source: name, target: target, fragment: fragment, raw: link.Target, line: line}
 			switch {
 			case state.err != nil:
-				findings = append(findings, fmt.Sprintf("%s:%d: cannot check %q: %v", name, line, link.Target, state.err))
+				finding.err = state.err
+				findings = append(findings, finding)
 			case state.missing || directory && state.file:
-				findings = append(findings, fmt.Sprintf("%s:%d: broken link %q (missing path %s)", name, line, link.Target, target))
+				finding.missingPath = true
+				findings = append(findings, finding)
 			case fragment != "" && markdown:
 				ids, indexed := anchors[target]
 				if !indexed {
@@ -117,7 +160,7 @@ func checkDocs(root *os.Root, files map[string][]byte) []string {
 					anchors[target] = ids
 				}
 				if !ids[fragment] {
-					findings = append(findings, fmt.Sprintf("%s:%d: broken link %q (missing heading #%s in %s)", name, line, link.Target, fragment, target))
+					findings = append(findings, finding)
 				}
 			}
 		}

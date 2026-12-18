@@ -20,12 +20,15 @@ import (
 	"github.com/pmezard/go-difflib/difflib"
 )
 
+var version = "dev"
+
 const usage = `Usage:
+  docmove --version
   docmove extract  [--root DIR] [--dry-run | --apply] FILE.md#heading NEW.md
   docmove refactor [--root DIR] [--dry-run | --apply]
 
-  docmove move     [--root DIR] [--dry-run | --apply] SOURCE DEST
-  docmove check    [--root DIR]
+  docmove move     [--root DIR] [--dry-run | --apply] [--redirects FILE.json] SOURCE DEST
+  docmove check    [--root DIR] [--changed [--base REF]]
   docmove plan     [--root DIR] [--file PLAN.json [--apply]]
 
 Extract moves a section you choose. Refactor finds one standalone README section.
@@ -46,6 +49,10 @@ func main() {
 type extractor func(map[string][]byte, string, string, string) (map[string][]byte, []string, error)
 
 func run(args []string, stdout, stderr io.Writer, plan extractor) int {
+	if len(args) == 1 && args[0] == "--version" {
+		fmt.Fprintln(stdout, "docmove", version)
+		return 0
+	}
 	if len(args) == 0 || (len(args) == 1 && helpFlag(args[0])) ||
 		(len(args) == 2 && (args[0] == "extract" || args[0] == "refactor") && helpFlag(args[1])) {
 		fmt.Fprint(stdout, usage)

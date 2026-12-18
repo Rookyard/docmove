@@ -17,11 +17,11 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
-const moveUsage = "Usage: docmove move [--root DIR] [--dry-run | --apply] SOURCE DEST"
+const moveUsage = "Usage: docmove move [--root DIR] [--dry-run | --apply] [--redirects FILE.json] SOURCE DEST"
 
 type fileMove struct {
-	root, from, to string
-	apply          bool
+	root, from, to, redirects string
+	apply                     bool
 }
 
 func runMove(args []string, stdout, stderr io.Writer) int {
@@ -44,7 +44,7 @@ func runMove(args []string, stdout, stderr io.Writer) int {
 func parseMove(args []string) (fileMove, error) {
 	m := fileMove{root: "."}
 	var paths []string
-	var dry, positional bool
+	var dry, positional, redirectsSet bool
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		switch {
@@ -56,6 +56,17 @@ func parseMove(args []string) (fileMove, error) {
 			dry = true
 		case arg == "--apply":
 			m.apply = true
+		case arg == "--redirects":
+			i++
+			if i == len(args) || redirectsSet {
+				return m, errors.New("--redirects takes one JSON path")
+			}
+			m.redirects, redirectsSet = args[i], true
+		case strings.HasPrefix(arg, "--redirects="):
+			if redirectsSet {
+				return m, errors.New("--redirects takes one JSON path")
+			}
+			m.redirects, redirectsSet = strings.TrimPrefix(arg, "--redirects="), true
 		case arg == "--root":
 			i++
 			if i == len(args) {
@@ -82,6 +93,16 @@ func parseMove(args []string) (fileMove, error) {
 	m.from, m.to = paths[0], paths[1]
 	if m.from == m.to || strings.HasPrefix(m.to, m.from+"/") {
 		return m, errors.New("destination cannot be the source or inside it")
+	}
+	if redirectsSet {
+		if !movePath(m.redirects) || !strings.EqualFold(path.Ext(m.redirects), ".json") {
+			return m, errors.New("--redirects must be a relative JSON path inside the docs root")
+		}
+		for _, name := range paths {
+			if m.redirects == name || strings.HasPrefix(m.redirects, name+"/") || strings.HasPrefix(name, m.redirects+"/") {
+				return m, errors.New("--redirects path cannot overlap the source or destination")
+			}
+		}
 	}
 	return m, nil
 }
@@ -190,13 +211,29 @@ func (m fileMove) run(stdout, stderr io.Writer) error {
 		after[name] = src
 	}
 
+	if m.redirects != "" {
+		change, err := m.planRedirects(root, entries)
+		if err != nil {
+			return err
+		}
+		if change != nil {
+			if change.existing {
+				before[m.redirects] = change.before
+			}
+			after[m.redirects] = change.after
+		}
+	}
+
 	changed := changedFiles(before, after)
 	if !m.apply {
 		fmt.Fprintf(stdout, "Move %q → %q\n", m.from, m.to)
 		a, b := make(map[string][]byte), make(map[string][]byte)
 		for _, name := range changed {
 			newName := m.rebase(name)
-			a[newName], b[newName] = before[name], after[name]
+			if old, ok := before[name]; ok {
+				a[newName] = old
+			}
+			b[newName] = after[name]
 		}
 		return preview(stdout, a, b, changedFiles(a, b))
 	}
@@ -289,12 +326,21 @@ func (m fileMove) applyMove(root *os.Root, entries []moveEntry, before, after ma
 		}
 	}()
 	for _, name := range changed {
-		mode, err := unchanged(root, name, before[name])
+		var mode fs.FileMode = 0o644
+		var err error
+		dir := filepath.Dir(filepath.FromSlash(name))
+		if old, found := before[name]; found {
+			mode, err = unchanged(root, name, old)
+		} else if name != m.redirects {
+			return fmt.Errorf("refusing to create unplanned file %q", name)
+		} else if err = checkNew(root, name); err == nil {
+			err = root.MkdirAll(dir, 0o755)
+		}
 		if err != nil {
 			return err
 		}
 		if m.rebase(name) == name {
-			temp, err := stage(root, filepath.Dir(filepath.FromSlash(name)), after[name], mode)
+			temp, err := stage(root, dir, after[name], mode)
 			if err != nil {
 				return fmt.Errorf("prepare %q: %w", name, err)
 			}
@@ -347,13 +393,17 @@ func (m fileMove) applyMove(root *os.Root, entries []moveEntry, before, after ma
 		if !ok {
 			continue
 		}
-		if _, err := unchanged(root, name, before[name]); err != nil {
-			return fmt.Errorf("partial move; source and destination were left in place: %w", err)
+		if old, found := before[name]; found {
+			if _, err := unchanged(root, name, old); err != nil {
+				return fmt.Errorf("partial move; source and destination were left in place: %w", err)
+			}
+			if err := root.Rename(temp, filepath.FromSlash(name)); err != nil {
+				return fmt.Errorf("partial move; source and destination were left in place: %w", err)
+			}
+			delete(staged, name)
+		} else if err := root.Link(temp, filepath.FromSlash(name)); err != nil {
+			return fmt.Errorf("partial move; could not create %q without overwriting; source and destination were left in place: %w", name, err)
 		}
-		if err := root.Rename(temp, filepath.FromSlash(name)); err != nil {
-			return fmt.Errorf("partial move; source and destination were left in place: %w", err)
-		}
-		delete(staged, name)
 	}
 	for i := len(entries) - 1; i >= 0; i-- {
 		if err := root.Remove(filepath.FromSlash(entries[i].name)); err != nil {
