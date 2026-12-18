@@ -57,7 +57,11 @@ func extract(files map[string][]byte, source, slug, dest string) (map[string][]b
 	without := append(bytes.Clone(original[:start]), original[end:]...)
 	moved := bytes.Clone(original[start:end])
 	var stays, travels []heading
-	for _, h := range allHeadings(original) {
+	all := allHeadings(original)
+	if id := duplicateHeadingID(all); id != "" {
+		return nil, nil, fmt.Errorf("%s: ambiguous heading #%s occurs more than once", source, id)
+	}
+	for _, h := range all {
 		if h.Start >= start && h.Start < end {
 			travels = append(travels, h)
 		} else {
@@ -98,11 +102,11 @@ func extract(files map[string][]byte, source, slug, dest string) (map[string][]b
 			}
 			switch {
 			case now == dest:
-				take = append(take, replacement{l.Start - start, l.End - start, next})
+				take = append(take, replacement{l.Start - start, l.End - start, l.replacement(next)})
 			case name == source && l.Start >= end:
-				keep = append(keep, replacement{l.Start - (end - start), l.End - (end - start), next})
+				keep = append(keep, replacement{l.Start - (end - start), l.End - (end - start), l.replacement(next)})
 			default:
-				keep = append(keep, replacement{l.Start, l.End, next})
+				keep = append(keep, replacement{l.Start, l.End, l.replacement(next)})
 			}
 		}
 		if name == source {

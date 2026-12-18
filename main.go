@@ -32,12 +32,13 @@ const usage = `Usage:
 
   docmove move     [--root DIR] [--dry-run | --apply] [--redirects FILE.json] SOURCE DEST
   docmove check    [--root DIR] [--changed [--base REF]]
+  docmove refs     [--root DIR] FILE[#heading]
   docmove plan     [--root DIR] [--file PLAN.json [--apply]]
 
 Extract moves a section to a new file. Relocate appends it to an existing file.
 Merge combines whole Markdown files. Refactor suggests a README cleanup.
 Move updates Markdown links and MkDocs navigation. Check reports broken local links.
-Plan prints editable JSON; --file previews the enabled moves together.
+Refs lists incoming links. Plan prints editable JSON; --file previews enabled moves.
 Nothing is written without --apply. --root defaults to the current directory.
 `
 
@@ -70,6 +71,8 @@ func run(args []string, stdout, stderr io.Writer, plan extractor) int {
 		return runMove(args[1:], stdout, stderr)
 	case "check":
 		return runCheck(args[1:], stdout, stderr)
+	case "refs":
+		return runRefs(args[1:], stdout, stderr)
 	case "plan":
 		return runPlan(args[1:], stdout, stderr)
 	case "autolink":

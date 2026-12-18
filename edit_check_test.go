@@ -23,7 +23,7 @@ func TestMoveRootedLinksStayValid(t *testing.T) {
 	check()
 	preview, stderr, code := callMove(root, "docs/start.md", "guide/new start.md", "--dry-run")
 	if code != 0 || !strings.Contains(preview, "Rename ") || !strings.Contains(preview, "/guide/new%20start.md#start") ||
-		!strings.Contains(preview, "no new broken local links") || strings.Contains(preview, "missing path") {
+		!strings.Contains(preview, "no new problems in supported local links") || strings.Contains(preview, "missing path") {
 		t.Fatalf("preview: %d, %s %s", code, preview, stderr)
 	}
 	assertMoveMissing(t, root, "guide/new start.md")

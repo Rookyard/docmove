@@ -18,7 +18,7 @@ func (paths editPaths) add(name string, file bool) {
 	}
 }
 
-func editFindings(root *os.Root, before, after map[string][]byte, deleted []string, rebase func(string) string, paths editPaths) []checkFinding {
+func editFindings(root *os.Root, before, after map[string][]byte, deleted []string, rebase func(string) string, paths editPaths, oldRoutes, newRoutes siteRoutes) []checkFinding {
 	if paths == nil {
 		paths = make(editPaths)
 	}
@@ -44,39 +44,48 @@ func editFindings(root *os.Root, before, after map[string][]byte, deleted []stri
 		}
 	}
 	disk := func(name string) pathCheck { return checkPath(root, name) }
-	old := checkDocs(oldDocs, disk)
+	old := checkDocsWithRoutes(oldDocs, disk, oldRoutes)
 	for name, src := range oldDocs {
 		oldLocations[rebase(name)] = src
 	}
 	for i := range old {
 		old[i].source = rebase(old[i].source)
-		old[i].target = rebase(old[i].target)
+		next := rebase(old[i].target)
+		_, mapped := oldRoutes.mapped(old[i].raw)
+		after, stillMapped := newRoutes.mapped(old[i].raw)
+		if !mapped || stillMapped && after == next {
+			old[i].target = next
+		}
 	}
-	next := checkDocs(newDocs, func(name string) pathCheck {
+	next := checkDocsWithRoutes(newDocs, func(name string) pathCheck {
 		if state, ok := paths[name]; ok {
 			return state
 		}
 		return disk(name)
-	})
+	}, trackRemovedRoutes(oldRoutes, newRoutes))
 	return newCheckFindings(old, next, oldLocations, newDocs)
 }
 
 func samePath(name string) string { return name }
 
 func reviewEdit(out io.Writer, root *os.Root, before, after map[string][]byte, deleted []string, apply bool) error {
-	findings := editFindings(root, before, after, deleted, samePath, nil)
-	return reviewFindings(out, findings, apply)
+	findings := editFindings(root, before, after, deleted, samePath, nil, nil, nil)
+	return reviewFindings(out, findings, apply, false)
 }
 
-func reviewFindings(out io.Writer, findings []checkFinding, apply bool) error {
+func reviewFindings(out io.Writer, findings []checkFinding, apply, mappedRoutes bool) error {
 	if len(findings) == 0 {
 		if !apply {
-			_, err := fmt.Fprintln(out, "Link check: no new broken local links detected.")
+			scope := "Generated site routes and MDX are not checked."
+			if mappedRoutes {
+				scope = "Mapped site routes were checked; unmapped routes and MDX are not verified."
+			}
+			_, err := fmt.Fprintln(out, "Link check: no new problems in supported local links.", scope)
 			return err
 		}
 		return nil
 	}
-	if _, err := fmt.Fprintln(out, "Link check: this edit introduces problems:"); err != nil {
+	if _, err := fmt.Fprintf(out, "Link check: this edit introduces %d problem(s):\n", len(findings)); err != nil {
 		return err
 	}
 	for _, finding := range findings {

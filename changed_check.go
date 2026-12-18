@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"slices"
@@ -15,8 +17,9 @@ import (
 const defaultCheckBase = "origin/main"
 
 type checkBaseline struct {
-	files map[string][]byte
-	modes map[string]string
+	commit, prefix string
+	files          map[string][]byte
+	modes          map[string]string
 }
 
 func readCheckBaseline(dir, base string) (checkBaseline, error) {
@@ -38,6 +41,7 @@ func readCheckBaseline(dir, base string) (checkBaseline, error) {
 		return baseline, fmt.Errorf("cannot find a Git merge base with %q; fetch both refs and full history (in CI use fetch-depth: 0): %w", base, err)
 	}
 	worktreePrefix := strings.TrimSuffix(prefix, "\n")
+	baseline.commit, baseline.prefix = strings.TrimSpace(string(commit)), worktreePrefix
 	args := []string{"ls-tree", "--full-tree", "-r", "-t", "-z", strings.TrimSpace(string(commit))}
 	if worktreePrefix != "" {
 		args = append(args, "--", strings.TrimSuffix(worktreePrefix, "/"))
@@ -78,6 +82,24 @@ func readCheckBaseline(dir, base string) (checkBaseline, error) {
 		baseline.files[name] = blobs[oid]
 	}
 	return baseline, nil
+}
+
+func (b checkBaseline) siteRoutes(dir, name string) (siteRoutes, error) {
+	if name == "" {
+		return nil, nil
+	}
+	mode, exists := b.modes[name]
+	if !exists {
+		return nil, nil
+	}
+	if !strings.HasPrefix(mode, "100") {
+		return nil, fmt.Errorf("baseline route map %q is not a regular file", name)
+	}
+	data, err := checkGit(dir, nil, "cat-file", "blob", b.commit+":"+b.prefix+name)
+	if err != nil {
+		return nil, fmt.Errorf("read baseline route map %q: %w", name, err)
+	}
+	return parseSiteRoutes(name, data)
 }
 
 func (b checkBaseline) checkPath(name string) pathCheck {
@@ -174,6 +196,46 @@ type findingKey struct {
 
 func (f checkFinding) key() findingKey {
 	return findingKey{f.source, f.target, f.fragment, f.missingPath}
+}
+
+func gitCheckFindings(before, after []checkFinding, oldFiles, newFiles map[string][]byte) []checkFinding {
+	type digest = [sha256.Size]byte
+	unmatched := func(left, right map[string][]byte) map[digest]string {
+		names := make(map[digest]string)
+		for name, src := range left {
+			if _, exists := right[name]; exists {
+				continue
+			}
+			sum := sha256.Sum256(src)
+			if _, ambiguous := names[sum]; ambiguous {
+				names[sum] = ""
+			} else {
+				names[sum] = name
+			}
+		}
+		return names
+	}
+	added := unmatched(newFiles, oldFiles)
+	renames := make(map[string]string)
+	for sum, old := range unmatched(oldFiles, newFiles) {
+		if next := added[sum]; old != "" && next != "" && bytes.Equal(oldFiles[old], newFiles[next]) {
+			renames[old] = next
+		}
+	}
+	if len(renames) != 0 {
+		oldFiles = maps.Clone(oldFiles)
+		for old, next := range renames {
+			oldFiles[next] = oldFiles[old]
+		}
+		before = slices.Clone(before)
+		for i := range before {
+			if next := renames[before[i].source]; next != "" {
+				// The location changed; a newly missing destination is still a new finding.
+				before[i].source = next
+			}
+		}
+	}
+	return newCheckFindings(before, after, oldFiles, newFiles)
 }
 
 func newCheckFindings(before, after []checkFinding, oldFiles, newFiles map[string][]byte) []checkFinding {

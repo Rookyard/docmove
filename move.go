@@ -17,11 +17,11 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
-const moveUsage = "Usage: docmove move [--root DIR] [--dry-run | --apply] [--redirects FILE.json] SOURCE DEST"
+const moveUsage = "Usage: docmove move [--root DIR] [--dry-run | --apply] [--redirects FILE.json] [--routes FILE.json [--routes-after FILE.json]] SOURCE DEST"
 
 type fileMove struct {
-	root, from, to, redirects string
-	apply                     bool
+	root, from, to, redirects, routeFile, routesAfter string
+	apply                                             bool
 }
 
 func runMove(args []string, stdout, stderr io.Writer) int {
@@ -44,7 +44,7 @@ func runMove(args []string, stdout, stderr io.Writer) int {
 func parseMove(args []string) (fileMove, error) {
 	m := fileMove{root: "."}
 	var paths []string
-	var dry, positional, redirectsSet bool
+	var dry, positional, redirectsSet, routesSet, routesAfterSet bool
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		switch {
@@ -67,6 +67,28 @@ func parseMove(args []string) (fileMove, error) {
 				return m, errors.New("--redirects takes one JSON path")
 			}
 			m.redirects, redirectsSet = strings.TrimPrefix(arg, "--redirects="), true
+		case arg == "--routes":
+			i++
+			if i == len(args) || routesSet {
+				return m, errors.New("--routes takes one JSON path")
+			}
+			m.routeFile, routesSet = args[i], true
+		case strings.HasPrefix(arg, "--routes="):
+			if routesSet {
+				return m, errors.New("--routes takes one JSON path")
+			}
+			m.routeFile, routesSet = strings.TrimPrefix(arg, "--routes="), true
+		case arg == "--routes-after":
+			i++
+			if i == len(args) || routesAfterSet {
+				return m, errors.New("--routes-after takes one JSON path")
+			}
+			m.routesAfter, routesAfterSet = args[i], true
+		case strings.HasPrefix(arg, "--routes-after="):
+			if routesAfterSet {
+				return m, errors.New("--routes-after takes one JSON path")
+			}
+			m.routesAfter, routesAfterSet = strings.TrimPrefix(arg, "--routes-after="), true
 		case arg == "--root":
 			i++
 			if i == len(args) {
@@ -104,7 +126,31 @@ func parseMove(args []string) (fileMove, error) {
 			}
 		}
 	}
+	if routesAfterSet && !routesSet {
+		return m, errors.New("--routes-after requires --routes")
+	}
+	for _, config := range []struct {
+		flag, name string
+		set        bool
+	}{
+		{"--routes", m.routeFile, routesSet},
+		{"--routes-after", m.routesAfter, routesAfterSet},
+	} {
+		if !config.set {
+			continue
+		}
+		if !movePath(config.name) || !strings.EqualFold(path.Ext(config.name), ".json") {
+			return m, fmt.Errorf("%s needs a relative JSON path inside the docs root", config.flag)
+		}
+		if m.rebase(config.name) != config.name || config.name == m.to || strings.HasPrefix(config.name, m.to+"/") || config.name == m.redirects {
+			return m, fmt.Errorf("%s cannot overlap the source, destination, or redirect map", config.flag)
+		}
+	}
 	return m, nil
+}
+
+func mdxPath(name string) bool {
+	return strings.EqualFold(path.Ext(name), ".mdx")
 }
 
 func movePath(name string) bool {
@@ -158,10 +204,35 @@ func moveEntries(root *os.Root, from string) ([]moveEntry, error) {
 		if !info.IsDir() && !info.Mode().IsRegular() {
 			return fmt.Errorf("cannot move non-regular path %q", name)
 		}
+		if info.Mode().IsRegular() && mdxPath(name) {
+			return fmt.Errorf("cannot move MDX file %q: Docmove does not check or rewrite MDX links", name)
+		}
 		out = append(out, moveEntry{name, info})
 		return nil
 	})
 	return out, err
+}
+
+func checkMoveConfigs(entries []moveEntry, to string) error {
+	if slices.Contains(mkDocsConfigs[:], path.Base(to)) {
+		return fmt.Errorf("cannot move documentation to MkDocs config path %q", to)
+	}
+	for _, entry := range entries {
+		if slices.Contains(mkDocsConfigs[:], path.Base(entry.name)) {
+			return fmt.Errorf("cannot move MkDocs config %q; move pages within the site instead", entry.name)
+		}
+	}
+	return nil
+}
+
+func ancestorDirs(name string) []string {
+	var dirs []string
+	for dir := path.Dir(name); ; dir = path.Dir(dir) {
+		dirs = append(dirs, dir)
+		if dir == "." {
+			return dirs
+		}
+	}
 }
 
 func (m fileMove) run(stdout, stderr io.Writer) error {
@@ -186,21 +257,37 @@ func (m fileMove) run(stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if m.from == "mkdocs.yml" || m.from == "mkdocs.yaml" || m.to == "mkdocs.yml" || m.to == "mkdocs.yaml" {
-		return errors.New("move documentation, not the root MkDocs config")
+	if err := checkMoveConfigs(entries, m.to); err != nil {
+		return err
 	}
-	if entries[0].info.Mode().IsRegular() && markdown(m.from) != markdown(m.to) {
-		return errors.New("cannot change a file between Markdown and a non-Markdown extension")
+	if entries[0].info.Mode().IsRegular() {
+		if mdxPath(m.to) {
+			return fmt.Errorf("cannot move a file to MDX path %q: Docmove does not check or rewrite MDX links", m.to)
+		}
+		if markdown(m.from) != markdown(m.to) {
+			return errors.New("cannot change a file between Markdown and a non-Markdown extension")
+		}
+	}
+	routes, err := readSiteRoutes(root, m.routeFile)
+	if err != nil {
+		return err
+	}
+	nextRoutes := routes
+	if m.routesAfter != "" {
+		nextRoutes, err = readSiteRoutes(root, m.routesAfter)
+		if err != nil {
+			return err
+		}
 	}
 	before, err := readDocs(root)
 	if err != nil {
 		return err
 	}
-	after, warnings := m.moveLinks(before)
+	after, warnings := m.moveLinksWithRoutes(before, routes)
 	for _, warning := range warnings {
 		fmt.Fprintln(stderr, "warning:", warning)
 	}
-	navBefore, navAfter, err := updateMoveNav(root, m.rebase)
+	navBefore, navAfter, err := updateMoveNav(root, m.rebase, ancestorDirs(m.from)...)
 	if err != nil {
 		return err
 	}
@@ -230,7 +317,7 @@ func (m fileMove) run(stdout, stderr io.Writer) error {
 		paths[entry.name] = pathCheck{missing: true}
 		paths.add(m.rebase(entry.name), !entry.info.IsDir())
 	}
-	findings := editFindings(root, before, after, nil, m.rebase, paths)
+	findings := editFindings(root, before, after, nil, m.rebase, paths, routes, nextRoutes)
 	if !m.apply {
 		fmt.Fprintf(stdout, "Rename %q → %q\n", m.from, m.to)
 		if err := previewSummary(stdout, before, after, nil); err != nil {
@@ -248,7 +335,7 @@ func (m fileMove) run(stdout, stderr io.Writer) error {
 			return err
 		}
 	}
-	if err := reviewFindings(stdout, findings, m.apply); err != nil || !m.apply {
+	if err := reviewFindings(stdout, findings, m.apply, m.routeFile != ""); err != nil || !m.apply {
 		return err
 	}
 	if err := m.applyMove(root, entries, before, after, changed); err != nil {
@@ -258,7 +345,7 @@ func (m fileMove) run(stdout, stderr io.Writer) error {
 	return nil
 }
 
-func (m fileMove) moveLinks(files map[string][]byte) (map[string][]byte, []string) {
+func (m fileMove) moveLinksWithRoutes(files map[string][]byte, routes siteRoutes) (map[string][]byte, []string) {
 	out := make(map[string][]byte)
 	names := make([]string, 0, len(files))
 	for name := range files {
@@ -271,12 +358,15 @@ func (m fileMove) moveLinks(files map[string][]byte) (map[string][]byte, []strin
 		src := files[name]
 		var edits []replacement
 		for _, l := range linkSpans(src) {
+			if _, mapped := routes.mapped(l.Target); mapped {
+				continue
+			}
 			next, err := m.moveTarget(name, l.Target)
 			if err != nil {
 				warnings = append(warnings, fmt.Sprintf("%s:%d: %v", name, bytes.Count(src[:l.Start], []byte("\n"))+1, err))
 			}
 			if next != l.Target {
-				edits = append(edits, replacement{l.Start, l.End, next})
+				edits = append(edits, replacement{l.Start, l.End, l.replacement(next)})
 			}
 		}
 		if len(edits) > 0 {
@@ -301,6 +391,9 @@ func (m fileMove) moveTarget(from, raw string) (string, error) {
 		return raw, nil
 	}
 	target := m.rebase(oldTarget)
+	if now == from && target == oldTarget {
+		return raw, nil
+	}
 	rooted := strings.HasPrefix(u.Path, "/")
 	rel := path.Clean(relative(path.Dir(now), target))
 	if rooted {

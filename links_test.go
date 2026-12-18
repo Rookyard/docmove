@@ -46,15 +46,15 @@ func TestLinkSpans(t *testing.T) {
 	}
 }
 
-func TestLinkSpansLeaveCodeAndHTMLAlone(t *testing.T) {
-	src := "`[inline](ignored.md)` \\[escaped](ignored.md) <img src=\"ignored.md\"> [real](actual.md)\n\n" +
+func TestLinkSpansSkipCodeAndComments(t *testing.T) {
+	src := "`[inline](ignored.md)` \\[escaped](ignored.md) <img src=\"pic.png\"> [real](actual.md)\n\n" +
 		"<!--\n[fake]: ignored.md\n[html](ignored.md)\n-->\n\n" +
 		"```md\n[fence](ignored.md)\n[fenced-ref]: ignored.md\n```\n\n" +
 		"    [indented](ignored.md)\n    [indented-ref]: ignored.md\n\n" +
 		"Text <!-- [hidden](ignored.md) --> and [last](last.md).\n" +
 		"[not-a-definition]: ignored.md\n"
 	spans := linkSpans([]byte(src))
-	if len(spans) != 2 || spans[0].Target != "actual.md" || spans[1].Target != "last.md" {
+	if len(spans) != 3 || spans[0].Target != "pic.png" || spans[1].Target != "actual.md" || spans[2].Target != "last.md" {
 		t.Fatalf("unexpected spans: %+v", spans)
 	}
 }

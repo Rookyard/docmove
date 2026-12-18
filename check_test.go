@@ -36,6 +36,9 @@ func TestCheckLocalLinks(t *testing.T) {
 		t.Fatalf("check: %d, stderr %q", code, stderr)
 	}
 	want := strings.Join([]string{
+		"Checked 2 Markdown files: 7 broken local links, 0 unverifiable links.",
+		"",
+		"Broken local links:",
 		`README.md:5: broken link "docs/missing.md" (missing path docs/missing.md)`,
 		`README.md:6: broken link "docs/guide.md#no-such-anchor" (missing heading #no-such-anchor in docs/guide.md)`,
 		`README.md:7: broken link "images/missing.svg" (missing path images/missing.svg)`,
@@ -59,7 +62,7 @@ func TestCheckCleanAndUsage(t *testing.T) {
 	put(t, dir, "docs/README.markdown", "# Café\n\n## Café\n")
 	put(t, dir, "docs/salt#pepper.md", "# Details\n")
 	code, stdout, stderr := callCheck("--root=" + dir)
-	if code != 0 || stdout != "Checked 3 Markdown file(s): no broken local links.\n" || stderr != "" {
+	if code != 0 || stdout != "Checked 3 Markdown files: 0 broken local links, 0 unverifiable links.\n" || stderr != "" {
 		t.Fatalf("clean check: %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 	for _, flags := range [][]string{{"--apply"}, {"something.md"}, {"--root"}, {"--root="}} {
@@ -81,7 +84,7 @@ func TestCheckDoesNotFollowSymlinks(t *testing.T) {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 	code, stdout, stderr := callCheck("--root", dir)
-	if code != 0 || stdout != "Checked 1 Markdown file(s): no broken local links.\n" || stderr != "" {
+	if code != 0 || stdout != "Checked 1 Markdown file: 0 broken local links, 0 unverifiable links.\n" || stderr != "" {
 		t.Fatalf("check: %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 	code, _, stderr = callCheck("--root", filepath.Join(dir, "elsewhere"))

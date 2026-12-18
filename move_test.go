@@ -109,6 +109,47 @@ func TestMoveRejectsExistingUnsafeAndSymlinkPaths(t *testing.T) {
 	assertMoveMissing(t, root, "new-docs")
 }
 
+func TestMoveRefusesMDX(t *testing.T) {
+	root := t.TempDir()
+	putMove(t, root, "guide/index.md", "# Guide\n", 0o644)
+	putMove(t, root, "guide/deep/page.MDX", "# MDX\n", 0o644)
+	putMove(t, root, "guide/deep/readme.txt", "asset\n", 0o644)
+	for _, pair := range [][2]string{
+		{"guide/deep/page.MDX", "out/page.mdx"},
+		{"guide", "out/guide"},
+		{"guide/deep/readme.txt", "out/page.mdx"},
+	} {
+		for _, flag := range []string{"--dry-run", "--apply"} {
+			out, errout, status := callMove(root, pair[0], pair[1], flag)
+			if status == 0 || out != "" || !strings.Contains(errout, "Docmove does not check or rewrite MDX links") {
+				t.Fatalf("move %q to %q %s: unexpected result (%d) %q %q", pair[0], pair[1], flag, status, out, errout)
+			}
+			assertMoveMissing(t, root, "out")
+			assertMoveFile(t, root, "guide/deep/page.MDX", "# MDX\n")
+			assertMoveFile(t, root, "guide/deep/readme.txt", "asset\n")
+			assertMoveFile(t, root, "guide/index.md", "# Guide\n")
+		}
+	}
+}
+
+func TestMoveLeavesUnrelatedLinkSpellingAlone(t *testing.T) {
+	root := t.TempDir()
+	putMove(t, root, "index.md", "[moving](docs/guide.md#guide)\n", 0o644)
+	putMove(t, root, "docs/guide.md", "# Guide\n", 0o644)
+	unrelated := "[same page](../nested/page.md#page)\n\n# Page\n"
+	putMove(t, root, "nested/page.md", unrelated, 0o644)
+	out, errout, status := callMove(root, "docs/guide.md", "handbook/guide.md", "--dry-run")
+	if status != 0 || errout != "" || strings.Contains(out, "nested/page.md") {
+		t.Fatalf("unexpected preview (%d):\n%s\n%s", status, out, errout)
+	}
+	out, errout, status = callMove(root, "docs/guide.md", "handbook/guide.md", "--apply")
+	if status != 0 || errout != "" {
+		t.Fatalf("unexpected apply (%d):\n%s\n%s", status, out, errout)
+	}
+	assertMoveFile(t, root, "nested/page.md", unrelated)
+	assertMoveFile(t, root, "index.md", "[moving](handbook/guide.md#guide)\n")
+}
+
 func callMove(root, from, to, flag string) (string, string, int) {
 	var out, errout bytes.Buffer
 	status := runMove([]string{"--root", root, from, to, flag}, &out, &errout)

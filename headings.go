@@ -17,6 +17,7 @@ import (
 type heading struct {
 	Start, End, Level int
 	Slug, Title       string
+	Explicit          bool
 }
 
 type headingPosition struct {
@@ -36,8 +37,8 @@ func (p headingPosition) Open(parent ast.Node, reader text.Reader, ctx parser.Co
 var headingParser = goldmark.New(
 	goldmark.WithExtensions(extension.GFM),
 	goldmark.WithParserOptions(parser.WithBlockParsers(
-		util.Prioritized(headingPosition{parser.NewSetextHeadingParser()}, 99),
-		util.Prioritized(headingPosition{parser.NewATXHeadingParser()}, 599),
+		util.Prioritized(headingPosition{parser.NewSetextHeadingParser(parser.WithHeadingAttribute())}, 99),
+		util.Prioritized(headingPosition{parser.NewATXHeadingParser(parser.WithHeadingAttribute())}, 599),
 	)),
 ).Parser()
 
@@ -52,6 +53,15 @@ func allHeadings(src []byte) []heading {
 func readHeadings(src []byte, topLevel bool) []heading {
 	doc := headingParser.Parse(text.NewReader(src))
 	used := make(map[string]bool)
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if h, ok := n.(*ast.Heading); entering && ok {
+			if id := explicitHeadingID(h); id != "" {
+				used[id] = true
+			}
+			return ast.WalkSkipChildren, nil
+		}
+		return ast.WalkContinue, nil
+	})
 	next := make(map[string]int)
 	var result []heading
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
@@ -60,13 +70,17 @@ func readHeadings(src []byte, topLevel bool) []heading {
 			return ast.WalkContinue, nil
 		}
 		title := headingTitle(h, src)
-		base := headingSlug(title)
-		slug := base
-		for used[slug] {
-			next[base]++
-			slug = base + "-" + strconv.Itoa(next[base])
+		id := explicitHeadingID(h)
+		slug := id
+		if id == "" {
+			base := headingSlug(title)
+			slug = base
+			for used[slug] {
+				next[base]++
+				slug = base + "-" + strconv.Itoa(next[base])
+			}
+			used[slug] = true
 		}
-		used[slug] = true
 		if topLevel && h.Parent() != doc {
 			return ast.WalkSkipChildren, nil
 		}
@@ -78,10 +92,27 @@ func readHeadings(src []byte, topLevel bool) []heading {
 			start = h.Lines().At(0).Start
 		}
 		start = bytes.LastIndexByte(src[:start], '\n') + 1
-		result = append(result, heading{start, line.Stop, h.Level, slug, title})
+		result = append(result, heading{start, line.Stop, h.Level, slug, title, id != ""})
 		return ast.WalkSkipChildren, nil
 	})
 	return result
+}
+
+func explicitHeadingID(h *ast.Heading) string {
+	attr, _ := h.AttributeString("id")
+	id, _ := attr.([]byte)
+	return string(id)
+}
+
+func duplicateHeadingID(hs []heading) string {
+	seen := make(map[string]bool)
+	for _, h := range hs {
+		if h.Explicit && seen[h.Slug] {
+			return h.Slug
+		}
+		seen[h.Slug] = true
+	}
+	return ""
 }
 
 func headingTitle(h *ast.Heading, src []byte) string {

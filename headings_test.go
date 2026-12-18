@@ -78,3 +78,25 @@ func TestHeadingNotBlankArm(t *testing.T) {
 		t.Fatalf("got %#v", h)
 	}
 }
+
+func TestExplicitHeadingIDs(t *testing.T) {
+	source := "# Setup\n\n## Early exit and `scope` { #early-exit-and-scope }\n\n" +
+		"### Overriding blocks <small>recommended</small> { #Setup.ID data-toc-label=\"Overriding blocks\" }\n\n" +
+		"Setext example {#setext-example}\n--------------\n\n" +
+		"> ## Nested { #setup }\n\n## Literal `{#not-an-id}`\n"
+	hs := allHeadings([]byte(source))
+	var ids, titles []string
+	for _, h := range hs {
+		ids = append(ids, h.Slug)
+		titles = append(titles, h.Title)
+	}
+	if want := []string{"setup-1", "early-exit-and-scope", "Setup.ID", "setext-example", "setup", "literal-not-an-id"}; !reflect.DeepEqual(ids, want) {
+		t.Fatalf("ids = %q, want %q", ids, want)
+	}
+	if want := []string{"Setup", "Early exit and scope", "Overriding blocks recommended", "Setext example", "Nested", "Literal {#not-an-id}"}; !reflect.DeepEqual(titles, want) {
+		t.Fatalf("titles = %q, want %q", titles, want)
+	}
+	if rangeText := source[hs[2].Start:hs[2].End]; !strings.Contains(rangeText, "data-toc-label") {
+		t.Fatalf("heading span lost its attributes: %q", rangeText)
+	}
+}

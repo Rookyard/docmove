@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/url"
 	"os"
 	"path"
@@ -17,38 +16,43 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func updateMoveNav(root *os.Root, mapPath func(string) string) (before, after map[string][]byte, err error) {
+var mkDocsConfigs = [...]string{"mkdocs.yml", "mkdocs.yaml"}
+
+func updateMoveNav(root *os.Root, mapPath func(string) string, dirs ...string) (before, after map[string][]byte, err error) {
 	before, after = make(map[string][]byte), make(map[string][]byte)
-	for _, name := range []string{"mkdocs.yml", "mkdocs.yaml"} {
-		info, err := inspect(root, name)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return nil, nil, fmt.Errorf("%s: %w", name, err)
-		}
-		if info == nil {
-			continue
-		}
-		if !info.Mode().IsRegular() {
-			return nil, nil, fmt.Errorf("%s: not a regular file", name)
-		}
-		src, err := root.ReadFile(name)
-		if err != nil {
-			return nil, nil, err
-		}
-		dst, err := rewriteMkDocsNav(src, mapPath)
-		if err != nil {
-			return nil, nil, fmt.Errorf("%s: %w", name, err)
-		}
-		if !bytes.Equal(src, dst) {
-			before[name], after[name] = src, dst
+	if len(dirs) == 0 {
+		dirs = []string{"."}
+	}
+	for _, dir := range dirs {
+		for _, config := range mkDocsConfigs {
+			name := path.Join(dir, config)
+			info, err := inspect(root, name)
+			if err != nil {
+				return nil, nil, fmt.Errorf("%s: %w", name, err)
+			}
+			if info == nil {
+				continue
+			}
+			if !info.Mode().IsRegular() {
+				return nil, nil, fmt.Errorf("%s: not a regular file", name)
+			}
+			src, err := root.ReadFile(name)
+			if err != nil {
+				return nil, nil, fmt.Errorf("%s: %w", name, err)
+			}
+			dst, err := rewriteMkDocsNav(src, dir, mapPath)
+			if err != nil {
+				return nil, nil, fmt.Errorf("%s: %w", name, err)
+			}
+			if !bytes.Equal(src, dst) {
+				before[name], after[name] = src, dst
+			}
 		}
 	}
 	return before, after, nil
 }
 
-func rewriteMkDocsNav(src []byte, mapPath func(string) string) ([]byte, error) {
+func rewriteMkDocsNav(src []byte, configDir string, mapPath func(string) string) ([]byte, error) {
 	decoder := yaml.NewDecoder(bytes.NewReader(src))
 	var doc, extra yaml.Node
 	if err := decoder.Decode(&doc); err != nil {
@@ -99,6 +103,7 @@ func rewriteMkDocsNav(src []byte, mapPath func(string) string) ([]byte, error) {
 			return nil, errors.New("docs_dir must be a literal path within the workspace")
 		}
 	}
+	docs = path.Join(configDir, docs)
 	lines := []int{0}
 	if bytes.HasPrefix(src, []byte("\ufeff")) {
 		lines[0] = len("\ufeff")

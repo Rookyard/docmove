@@ -16,6 +16,8 @@ type linkSpan struct {
 	Target     string
 	Reference  bool
 	Label      string
+	html       bool
+	quote      byte
 }
 
 type linkParser struct {
@@ -125,10 +127,15 @@ func linkSpans(src []byte) []linkSpan {
 			if span, ok := parsed[node]; ok {
 				spans = append(spans, span)
 			}
-			if def, ok := node.(*ast.LinkReferenceDefinition); ok {
-				if span, ok := definitionSpan(src, def); ok {
+			switch node := node.(type) {
+			case *ast.LinkReferenceDefinition:
+				if span, ok := definitionSpan(src, node); ok {
 					spans = append(spans, span)
 				}
+			case *ast.RawHTML:
+				spans = append(spans, htmlLinkSpans(src, node.Segments)...)
+			case *ast.HTMLBlock:
+				spans = append(spans, htmlLinkSpans(src, node.Lines())...)
 			}
 		}
 		return ast.WalkContinue, nil

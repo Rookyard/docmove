@@ -207,5 +207,5 @@ func hasStaticSiteConfig(root *os.Root) bool {
 }
 
 func addsBrokenLinks(root *os.Root, files map[string][]byte, edit *autoEdit) bool {
-	return len(editFindings(root, files, edit.after, edit.removed, samePath, nil)) > 0
+	return len(editFindings(root, files, edit.after, edit.removed, samePath, nil, nil, nil)) > 0
 }

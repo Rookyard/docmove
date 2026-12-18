@@ -180,7 +180,11 @@ func rewriteStructure(files map[string][]byte, layout map[string][]docPart, cons
 			partDoc, _ := parseLinks(data)
 			kinds = append(kinds, structuralBlocks(partDoc)...)
 			if _, read := oldHeadings[p.file]; !read {
-				oldHeadings[p.file] = structuralHeadings(files[p.file], false)
+				hs := structuralHeadings(files[p.file], false)
+				if id := duplicateHeadingID(hs); id != "" {
+					return nil, nil, fmt.Errorf("%s: ambiguous heading #%s occurs more than once", p.file, id)
+				}
+				oldHeadings[p.file] = hs
 			}
 			for _, h := range oldHeadings[p.file] {
 				if h.Start >= p.start && h.Start < p.end {
@@ -189,6 +193,9 @@ func rewriteStructure(files map[string][]byte, layout map[string][]docPart, cons
 			}
 		}
 		final := structuralHeadings(joined, false)
+		if id := duplicateHeadingID(final); id != "" {
+			return nil, nil, fmt.Errorf("%s: joining the sections would duplicate heading #%s", to, id)
+		}
 		joinedDoc, _ := parseLinks(joined)
 		if len(final) != len(expected) || !slices.Equal(kinds, structuralBlocks(joinedDoc)) {
 			return nil, nil, fmt.Errorf("%s: joining the sections would change the Markdown structure", to)
@@ -262,7 +269,7 @@ func rewriteStructure(files map[string][]byte, layout map[string][]docPart, cons
 				warnings = append(warnings, fmt.Sprintf("%s:%d: %s", from, line, warning))
 			}
 			if next != l.Target {
-				edits[to] = append(edits[to], replacement{l.Start + offset, l.End + offset, next})
+				edits[to] = append(edits[to], replacement{l.Start + offset, l.End + offset, l.replacement(next)})
 			}
 		}
 	}

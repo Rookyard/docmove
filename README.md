@@ -54,6 +54,7 @@ keep the example around.
 | See what Docmove would split or combine | [`refactor` or `refactor --auto`](docs/commands.md#ask-docmove-for-a-suggestion) |
 | Link plain text to pages or sections | [`autolink`](docs/commands.md#link-plain-text-mentions) |
 | Review several suggested README splits together | [`plan`](docs/commands.md#review-a-batch-of-splits) |
+| See what links to a file or heading | [`refs`](docs/commands.md#find-incoming-references) (unreleased) |
 | Find broken local links | [`check`](docs/checks.md#check-local-links) |
 
 For your own project, start from the repo root and a clean Git working tree.

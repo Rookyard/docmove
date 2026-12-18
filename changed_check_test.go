@@ -60,6 +60,9 @@ func TestCheckChangedReportsNewRegressions(t *testing.T) {
 		t.Fatalf("check: %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 	want := strings.Join([]string{
+		`Checked 4 Markdown files against the merge base with "origin/main": 4 new broken local links, 1 existing broken local link, 0 unverifiable links.`,
+		"",
+		"New broken local links:",
 		`README.md:3: broken link "docs/guide.md#setup" (missing heading #setup in docs/guide.md)`,
 		`README.md:4: broken link "assets/logo.svg" (missing path assets/logo.svg)`,
 		`new.md:1: broken link "not-created.md" (missing path not-created.md)`,
@@ -86,7 +89,7 @@ func TestCheckChangedUsesMergeBase(t *testing.T) {
 	commitCheckFixture(t, dir, "Edit the introduction")
 
 	code, stdout, stderr := callCheck("--root", dir, "--changed")
-	if code != 0 || !strings.Contains(stdout, "no new broken local links") || stderr != "" {
+	if code != 0 || !strings.Contains(stdout, "0 new broken local links, 1 existing broken local link") || stderr != "" {
 		t.Fatalf("merge base comparison: %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 
@@ -95,7 +98,8 @@ func TestCheckChangedUsesMergeBase(t *testing.T) {
 	testCheckGit(t, dir, "checkout", "main")
 	testCheckGit(t, dir, "merge", "--no-ff", "feature", "-m", "Simulate the pull request merge commit")
 	code, stdout, stderr = callCheck("--root", dir, "--changed", "--base", "origin/main")
-	want := `notes.md:1: broken link "new-missing.md" (missing path new-missing.md)` + "\n"
+	want := `Checked 3 Markdown files against the merge base with "origin/main": 1 new broken local link, 0 existing broken local links, 0 unverifiable links.` +
+		"\n\nNew broken local links:\n" + `notes.md:1: broken link "new-missing.md" (missing path new-missing.md)` + "\n"
 	if code != 1 || stdout != want || stderr != "" {
 		t.Fatalf("merge checkout comparison: %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
@@ -112,7 +116,8 @@ func TestCheckChangedUnderSubdirectory(t *testing.T) {
 	put(t, dir, "manual[dev]/guide.md", "# Usage\n")
 
 	code, stdout, stderr := callCheck("--root", base, "--changed", "--base=baseline")
-	want := `README.md:3: broken link "guide.md#setup" (missing heading #setup in guide.md)` + "\n"
+	want := `Checked 2 Markdown files against the merge base with "baseline": 1 new broken local link, 0 existing broken local links, 0 unverifiable links.` +
+		"\n\nNew broken local links:\n" + `README.md:3: broken link "guide.md#setup" (missing heading #setup in guide.md)` + "\n"
 	if code != 1 || stdout != want || stderr != "" {
 		t.Fatalf("subtree comparison: %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
@@ -161,5 +166,31 @@ func TestCheckChangedShallowHistory(t *testing.T) {
 	if code != 1 || !strings.Contains(stderr, "cannot find a Git merge base") ||
 		!strings.Contains(stderr, "fetch-depth: 0") {
 		t.Fatalf("shallow history: %d: %s", code, stderr)
+	}
+}
+
+func TestCheckChangedAfterExactRename(t *testing.T) {
+	dir := checkGitFixture(t)
+	put(t, dir, "README.md", "[Guide](guide.md)\n")
+	from := put(t, dir, "guide.md", "[Old](missing.md)\n[Works](good.md)\n")
+	put(t, dir, "good.md", "# Works\n")
+	if err := os.Mkdir(filepath.Join(dir, "manual"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	commitCheckFixture(t, dir, "Initial docs")
+	if err := os.Rename(from, filepath.Join(dir, "renamed.md")); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, stderr := callCheck("--root", dir, "--changed", "--base", "HEAD")
+	if code != 1 || stderr != "" || !strings.Contains(stdout, "README.md:1:") || strings.Contains(stdout, "renamed.md:1:") {
+		t.Fatalf("same-directory rename: %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+
+	if err := os.Rename(filepath.Join(dir, "renamed.md"), filepath.Join(dir, "manual", "renamed.md")); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, stderr = callCheck("--root", dir, "--changed", "--base", "HEAD")
+	if code != 1 || stderr != "" || !strings.Contains(stdout, "manual/renamed.md:2:") {
+		t.Fatalf("cross-directory rename: %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 }
