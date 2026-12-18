@@ -17,11 +17,11 @@ import (
 	"github.com/Rookyard/docmove/internal/workspace"
 )
 
-const checkUsage = "Usage: docmove check [--root DIR] [--changed [--base REF]] [--format text|json] [--summary] [--routes FILE.json]\n"
+const checkUsage = "Usage: docmove check [--root DIR] [--changed [--base REF]] [--format text|json] [--summary] [--routes FILE.json] [--allow-partial-mdx]\n"
 
 func runCheck(args []string, stdout, stderr io.Writer) int {
 	var dir, base, format, routeFile string
-	var changed, summary bool
+	var changed, summary, allowPartialMDX bool
 	flags := flag.NewFlagSet("check", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&dir, "root", ".", "directory containing the docs")
@@ -30,6 +30,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	flags.StringVar(&format, "format", "text", "output format: text or json")
 	flags.StringVar(&routeFile, "routes", "", "map of published URL paths to Markdown files")
 	flags.BoolVar(&summary, "summary", false, "show counts without file and line details")
+	flags.BoolVar(&allowPartialMDX, "allow-partial-mdx", false, "warn instead of failing on partially scanned MDX files")
 	if err := flags.Parse(args); err == flag.ErrHelp {
 		fmt.Fprint(stdout, checkUsage)
 		return 0
@@ -125,7 +126,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "docmove: write check results: %v\n", writeErr)
 		return 1
 	}
-	if len(files) == 0 || len(findings) != 0 || coverage.partial > 0 || coverage.fragments > 0 {
+	if len(files) == 0 || len(findings) != 0 || coverage.fragments > 0 || (coverage.partial > 0 && !allowPartialMDX) {
 		return 1
 	}
 	return 0

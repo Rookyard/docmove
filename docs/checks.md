@@ -25,6 +25,11 @@ exits with status 1 rather than passing a check it could not finish. It also
 does not verify fragments pointing into MDX pages, since the site can generate
 those anchor IDs.
 
+If your site build already covers unsupported MDX syntax, use
+`docmove check --allow-partial-mdx` to keep the partial-scan warning without
+failing on it. Empty scans, broken links, and unverifiable targets (including
+MDX fragments) still fail the check.
+
 ## Only fail on new breakage
 
 If a repo already has some bad links, you don't have to fix them all before

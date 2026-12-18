@@ -58,3 +58,32 @@ func TestChangedCheckBaselinesMDXLinks(t *testing.T) {
 		t.Fatalf("changed: %d, %q, %q", code, out, stderr)
 	}
 }
+
+func TestAllowPartialMDXOnlyWaivesIncompleteSourceCoverage(t *testing.T) {
+	const warning = "1 MDX file(s) were only partially checked"
+	for _, tt := range []struct {
+		name, source, diagnostic string
+		wantCode                 int
+	}{
+		{"partial", "[Guide](guide.md)\n\n<Widget />\n", warning, 0},
+		{"broken link", "[Missing](missing.md)\n\n<Widget />\n", warning, 1},
+		{"unverified fragment", "[Heading](guide.mdx#guide)\n\n<Widget />\n", "MDX target fragment(s) were not checked", 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			put(t, dir, "example.mdx", tt.source)
+			put(t, dir, "guide.md", "# Guide\n")
+			put(t, dir, "guide.mdx", "# Guide\n")
+			code, out, stderr := callCheck("--root", dir, "--allow-partial-mdx", "--format=json")
+			if code != tt.wantCode || !strings.Contains(stderr, tt.diagnostic) ||
+				!strings.Contains(out, "\"checked_files\":3") {
+				t.Fatalf("code %d, stdout %q, stderr %q", code, out, stderr)
+			}
+		})
+	}
+
+	code, out, stderr := callCheck("--root", t.TempDir(), "--allow-partial-mdx")
+	if code != 1 || !strings.Contains(stderr, "no Markdown files found") {
+		t.Fatalf("empty scan: %d, %q, %q", code, out, stderr)
+	}
+}
