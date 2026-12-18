@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 112" role="img" aria-labelledby="title">
+  <title id="title">Docmove</title>
+  <rect width="112" height="112" rx="23" fill="#111920"/>
+  <g fill="#18232a" stroke="#c9d3cb" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M19 19h26l10 10v43H19z"/>
+    <path d="M57 39h26l10 10v43H57z"/>
+    <path d="M45 19v10h10m28 10v10h10" fill="none"/>
+  </g>
+  <path d="M26 35h13m-13 19h10m-10 9h17m21 12h20m-20 8h13" fill="none" stroke="#85978e" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M27 43h15c7 0 9 21 18 21h7" fill="none" stroke="#79d8aa" stroke-width="4" stroke-linecap="round"/>
+  <path d="m65 59 5 5-5 5" fill="none" stroke="#79d8aa" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M76 64h8" fill="none" stroke="#79d8aa" stroke-width="3.6" stroke-linecap="round"/>
+</svg>
