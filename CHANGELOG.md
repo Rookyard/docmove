@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.1.2
+
+- Preview blocks moves that would break local links. A check that scans no
+  Markdown files exits with an error instead of passing CI.
+- File moves repair links to published URLs when the before and after maps
+  identify a single replacement. Docmove still won't guess a new route.
+- `refs` lists incoming links to a file, heading, or folder with file and line
+  numbers. `check --changed --summary` separates new, existing, and unverifiable
+  findings without printing every link.
+- Large Git baselines no longer hit a 128 MiB total Markdown limit.
+- Reviewed plans honor edited destinations. If a later write fails, Docmove
+  tries to restore earlier writes without overwriting detected concurrent edits.
+
 ## v0.1.1
 
 - `merge` combines Markdown files into a new or existing page and updates links to the source files.
