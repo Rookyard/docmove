@@ -9,6 +9,9 @@
 - `refs` lists incoming links to a file, heading, or folder with file and line
   numbers. `check --changed --summary` separates new, existing, and unverifiable
   findings without printing every link.
+- Checks and reference search scan ordinary links in MDX. Moving a Markdown
+  file can update those links. Dynamic MDX and generated anchors are not
+  assumed to be safe.
 - Large Git baselines no longer hit a 128 MiB total Markdown limit.
 - Reviewed plans honor edited destinations. If a later write fails, Docmove
   tries to restore earlier writes without overwriting detected concurrent edits.

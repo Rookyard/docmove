@@ -67,7 +67,7 @@ and [how to keep old URLs working](docs/netlify-redirects.md).
 
 Go 1.25+ is only needed if you're building from source. Run `go test ./...`
 for tests or `python3 release.py v0.1.2` to build the release archives.
-The [contributor guide](CONTRIBUTING.md#where-to-start) shows where each part lives.
+The [contributor guide](https://github.com/Rookyard/docmove/blob/main/CONTRIBUTING.md#where-to-start) shows where each part lives.
 If Docmove gets a link wrong, [open an issue](https://github.com/Rookyard/docmove/issues/new)
 with the command you ran and a small example.
 

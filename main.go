@@ -33,7 +33,7 @@ const usage = `Usage:
 
   docmove move     [--root DIR] [--dry-run | --apply] SOURCE DEST
   docmove check    [--root DIR] [--changed [--base REF]] [--summary | --format json]
-  docmove refs     [--root DIR] [--routes FILE.json] FILE[#heading]
+  docmove refs     [--root DIR] [--routes FILE.json] FILE[#heading] | DIR/
   docmove plan     [--root DIR] [--file PLAN.json [--apply]]
 
 Extract moves a section to a new file. Relocate appends it to an existing file.
