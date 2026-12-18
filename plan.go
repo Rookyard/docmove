@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -9,7 +10,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 const planUsage = `Usage: docmove plan [--root DIR]
@@ -141,6 +141,10 @@ func runReviewedPlan(rootName, planName string, commit bool, stdout, stderr io.W
 }
 
 func applyReviewed(root *os.Root, before, after map[string][]byte, changed []string, destinations map[string]string) error {
+	return applyReviewedWithRename(root, before, after, changed, destinations, root.Rename)
+}
+
+func applyReviewedWithRename(root *os.Root, before, after map[string][]byte, changed []string, destinations map[string]string, rename func(string, string) error) error {
 	modes := make(map[string]fs.FileMode, len(changed))
 	for _, path := range changed {
 		if !docPath(path) {
@@ -165,10 +169,15 @@ func applyReviewed(root *os.Root, before, after map[string][]byte, changed []str
 		modes[path] = mode
 	}
 
-	staged := make(map[string]string, len(changed))
+	staged := make(map[string]reviewedWrite, len(changed))
 	defer func() {
-		for _, temp := range staged {
-			_ = root.Remove(temp)
+		for _, write := range staged {
+			if write.next != "" {
+				_ = root.Remove(write.next)
+			}
+			if write.backup != "" {
+				_ = root.Remove(write.backup)
+			}
 		}
 	}()
 	for _, path := range changed {
@@ -180,7 +189,19 @@ func applyReviewed(root *os.Root, before, after map[string][]byte, changed []str
 		if err != nil {
 			return err
 		}
-		staged[path] = temp
+		write := reviewedWrite{next: temp}
+		staged[path] = write
+		write.info, err = root.Lstat(temp)
+		if err != nil {
+			return fmt.Errorf("inspect staged %q: %w", path, err)
+		}
+		if _, newFile := destinations[path]; !newFile {
+			write.backup, err = stage(root, dir, before[path], modes[path])
+			if err != nil {
+				return fmt.Errorf("prepare recovery copy for %q: %w", path, err)
+			}
+		}
+		staged[path] = write
 	}
 	for _, path := range changed {
 		if _, newFile := destinations[path]; newFile {
@@ -192,36 +213,82 @@ func applyReviewed(root *os.Root, before, after map[string][]byte, changed []str
 		}
 	}
 
-	var created []string
+	var applied []string
+	fail := func(cause error) error {
+		return recoverReviewed(root, applied, staged, after, cause)
+	}
 	for _, path := range changed {
 		if _, newFile := destinations[path]; !newFile {
 			continue
 		}
-		if err := root.Link(staged[path], filepath.FromSlash(path)); err != nil {
-			var cleanup error
-			for _, previous := range created {
-				target := filepath.FromSlash(previous)
-				now, e := root.Lstat(target)
-				tmp, te := root.Lstat(staged[previous])
-				if e == nil && te == nil && os.SameFile(now, tmp) {
-					cleanup = errors.Join(cleanup, root.Remove(target))
-				}
-			}
-			return errors.Join(fmt.Errorf("create %q without overwriting: %w", path, err), cleanup)
+		if err := root.Link(staged[path].next, filepath.FromSlash(path)); err != nil {
+			return fail(fmt.Errorf("create %q without overwriting: %w", path, err))
 		}
-		created = append(created, path)
+		applied = append(applied, path)
 	}
 	for _, path := range changed {
 		if _, newFile := destinations[path]; newFile {
 			continue
 		}
 		if _, err := unchanged(root, path, before[path]); err != nil {
-			return fmt.Errorf("partially applied plan (created %s): %w", strings.Join(created, ", "), err)
+			return fail(err)
 		}
-		if err := root.Rename(staged[path], filepath.FromSlash(path)); err != nil {
-			return fmt.Errorf("partially applied plan (created %s): %w", strings.Join(created, ", "), err)
+		write := staged[path]
+		if err := rename(write.next, filepath.FromSlash(path)); err != nil {
+			return fail(fmt.Errorf("replace %q: %w", path, err))
 		}
-		delete(staged, path)
+		write.next = ""
+		staged[path] = write
+		applied = append(applied, path)
 	}
 	return nil
+}
+
+type reviewedWrite struct {
+	next, backup string
+	info         fs.FileInfo
+}
+
+func recoverReviewed(root *os.Root, applied []string, staged map[string]reviewedWrite, after map[string][]byte, cause error) error {
+	if len(applied) == 0 {
+		return cause
+	}
+	var problems []error
+	for i := len(applied) - 1; i >= 0; i-- {
+		path := applied[i]
+		write := staged[path]
+		if err := recoverReviewedFile(root, path, write, after[path]); err != nil {
+			problems = append(problems, fmt.Errorf("%q: %w", path, err))
+		}
+	}
+	if len(problems) != 0 {
+		return fmt.Errorf("apply failed: %w; recovery incomplete, inspect your working tree: %w", cause, errors.Join(problems...))
+	}
+	return fmt.Errorf("apply failed; rolled back published file changes: %w", cause)
+}
+
+func recoverReviewedFile(root *os.Root, path string, write reviewedWrite, expected []byte) error {
+	target := filepath.FromSlash(path)
+	info, err := root.Lstat(target)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || !os.SameFile(info, write.info) || info.Mode() != write.info.Mode() {
+		return errors.New("file changed during apply; left untouched")
+	}
+	data, err := root.ReadFile(target)
+	if err != nil {
+		return err
+	}
+	current, err := root.Lstat(target)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(data, expected) || !os.SameFile(info, current) || info.Mode() != current.Mode() || !info.ModTime().Equal(current.ModTime()) {
+		return errors.New("file changed during apply; left untouched")
+	}
+	if write.backup != "" {
+		return root.Rename(write.backup, target)
+	}
+	return root.Remove(target)
 }

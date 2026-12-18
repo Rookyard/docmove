@@ -139,7 +139,10 @@ The first line saves suggested README section splits. Open `plan.json` and set
 `"enabled": false` on anything you want to skip before the second line.
 Change a move's `destination` to put it somewhere else, then preview the
 edited plan. If one move changes a section another move needs, replay stops
-before writing anything.
+before writing anything. Writes across multiple files aren't atomic. If an
+apply fails after writing some files, Docmove tries to restore the earlier
+writes and reports any files it couldn't safely restore. Review the working
+tree before retrying.
 Docmove then shows one diff for the remaining splits. This isn't a batch
 file for merge or relocate. If your Markdown changed after the plan was
 created, generate a new one.
