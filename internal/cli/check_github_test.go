@@ -44,16 +44,22 @@ func TestCheckGitHubEscapesWorkflowCommands(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("GITHUB_WORKSPACE", dir)
 	finding := checkFinding{
-		source: "x:,%.md", line: 2, raw: "guide.md",
+		source: "x,%.md", line: 2, raw: "guide.md",
 		err: errors.New("failure\r\n::stop-commands::not-a-command"),
 	}
 	var out bytes.Buffer
 	if err := writeCheckGitHub(&out, dir, 1, "", []checkFinding{finding}, []checkFinding{finding}); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(out.String(), "\n") != 2 || !strings.Contains(out.String(), "file=x%3A%2C%25.md,line=2,title=Unverifiable documentation link::") ||
+	if strings.Count(out.String(), "\n") != 2 || !strings.Contains(out.String(), "file=x%2C%25.md,line=2,title=Unverifiable documentation link::") ||
 		!strings.Contains(out.String(), "failure%0D%0A::stop-commands::not-a-command") {
 		t.Fatalf("unsafe or missing annotation: %q", out.String())
+	}
+}
+
+func TestGitHubAnnotationPropertyEscapesColon(t *testing.T) {
+	if got := githubAnnotationProperty.Replace("x:y"); got != "x%3Ay" {
+		t.Fatalf("property = %q, want x%%3Ay", got)
 	}
 }
 
