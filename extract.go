@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Rookyard/docmove/internal/markdown"
 	"github.com/yuin/goldmark/util"
 )
 
@@ -30,8 +31,8 @@ func extract(files map[string][]byte, source, slug, dest string) (map[string][]b
 		return nil, nil, fmt.Errorf("%s already exists", dest)
 	}
 
-	old := headings(original)
-	first := slices.IndexFunc(old, func(h heading) bool { return h.Slug == slug })
+	old := markdown.TopLevelHeadings(original)
+	first := slices.IndexFunc(old, func(h markdown.Heading) bool { return h.Slug == slug })
 	if first < 0 {
 		return nil, nil, fmt.Errorf("%s: no heading #%s", source, slug)
 	}
@@ -44,10 +45,10 @@ func extract(files map[string][]byte, source, slug, dest string) (map[string][]b
 		end = old[last].Start
 	}
 
-	if referenceUses(original, start, end) {
+	if markdown.ReferenceUses(original, start, end) {
 		return nil, nil, fmt.Errorf("%s#%s uses reference-style links; convert those links to inline links before moving the section", source, slug)
 	}
-	sourceLinks := linkSpans(original)
+	sourceLinks := markdown.LinkSpans(original)
 	for _, l := range sourceLinks {
 		if l.Reference && l.Start >= start && l.Start < end {
 			return nil, nil, fmt.Errorf("%s#%s contains a link reference definition; move the definition outside the section first", source, slug)
@@ -56,9 +57,9 @@ func extract(files map[string][]byte, source, slug, dest string) (map[string][]b
 
 	without := append(bytes.Clone(original[:start]), original[end:]...)
 	moved := bytes.Clone(original[start:end])
-	var stays, travels []heading
-	all := allHeadings(original)
-	if id := duplicateHeadingID(all); id != "" {
+	var stays, travels []markdown.Heading
+	all := markdown.AllHeadings(original)
+	if id := markdown.DuplicateHeadingID(all); id != "" {
 		return nil, nil, fmt.Errorf("%s: ambiguous heading #%s occurs more than once", source, id)
 	}
 	for _, h := range all {
@@ -69,8 +70,8 @@ func extract(files map[string][]byte, source, slug, dest string) (map[string][]b
 		}
 	}
 	mapping := make(map[string]anchor, len(old))
-	if !mapAnchors(mapping, stays, allHeadings(without), source) ||
-		!mapAnchors(mapping, travels, allHeadings(moved), dest) {
+	if !mapAnchors(mapping, stays, markdown.AllHeadings(without), source) ||
+		!mapAnchors(mapping, travels, markdown.AllHeadings(moved), dest) {
 		return nil, nil, fmt.Errorf("%s#%s cannot be split without changing the surrounding Markdown structure", source, slug)
 	}
 
@@ -86,7 +87,7 @@ func extract(files map[string][]byte, source, slug, dest string) (map[string][]b
 		var keep, take []replacement
 		links := sourceLinks
 		if name != source {
-			links = linkSpans(src)
+			links = markdown.LinkSpans(src)
 		}
 		for _, l := range links {
 			now := name
@@ -102,11 +103,11 @@ func extract(files map[string][]byte, source, slug, dest string) (map[string][]b
 			}
 			switch {
 			case now == dest:
-				take = append(take, replacement{l.Start - start, l.End - start, l.replacement(next)})
+				take = append(take, replacement{l.Start - start, l.End - start, l.Replacement(next)})
 			case name == source && l.Start >= end:
-				keep = append(keep, replacement{l.Start - (end - start), l.End - (end - start), l.replacement(next)})
+				keep = append(keep, replacement{l.Start - (end - start), l.End - (end - start), l.Replacement(next)})
 			default:
-				keep = append(keep, replacement{l.Start, l.End, l.replacement(next)})
+				keep = append(keep, replacement{l.Start, l.End, l.Replacement(next)})
 			}
 		}
 		if name == source {
@@ -119,7 +120,7 @@ func extract(files map[string][]byte, source, slug, dest string) (map[string][]b
 	return out, warnings, nil
 }
 
-func mapAnchors(dst map[string]anchor, before, after []heading, file string) bool {
+func mapAnchors(dst map[string]anchor, before, after []markdown.Heading, file string) bool {
 	if len(before) != len(after) {
 		return false
 	}

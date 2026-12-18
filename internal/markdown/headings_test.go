@@ -1,4 +1,4 @@
-package main
+package markdown
 
 import (
 	"reflect"
@@ -31,7 +31,7 @@ func TestHeadingSpans(t *testing.T) {
 		"##",
 		"# End",
 	}, "\r\n")
-	h := headings([]byte(source))
+	h := TopLevelHeadings([]byte(source))
 	var got, slugs []string
 	for _, x := range h {
 		got = append(got, source[x.Start:x.End])
@@ -57,14 +57,14 @@ func TestHeadingSlugs(t *testing.T) {
 		"## `Some_Code` and [link text](other.md) 🐱\n" +
 		"## 中文 café &amp; Crème\n")
 	var got []string
-	for _, h := range headings(source) {
+	for _, h := range TopLevelHeadings(source) {
 		got = append(got, h.Slug)
 	}
 	want := []string{"setup", "setup-1", "setup-2", "setup-4", "thisll-be-a-helpful-section-about-the-greek-letter-θ", "some_code-and-link-text-", "中文-café--crème"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("slugs: got %q, want %q", got, want)
 	}
-	all := allHeadings(source)
+	all := AllHeadings(source)
 	if len(all) != len(want)+1 || all[3].Slug != "setup-3" {
 		t.Fatalf("nested heading not reflected in slug sequence: %#v", all)
 	}
@@ -72,7 +72,7 @@ func TestHeadingSlugs(t *testing.T) {
 
 func TestHeadingNotBlankArm(t *testing.T) {
 	src := []byte("## Foo\n\n---\n\n#nospace\n=\n\n#")
-	h := headings(src)
+	h := TopLevelHeadings(src)
 	if len(h) != 3 || h[0].Slug != "foo" || h[1].Slug != "nospace" || h[2].Slug != "" ||
 		string(src[h[1].Start:h[1].End]) != "#nospace\n=\n" || string(src[h[2].Start:h[2].End]) != "#" {
 		t.Fatalf("got %#v", h)
@@ -84,7 +84,7 @@ func TestExplicitHeadingIDs(t *testing.T) {
 		"### Overriding blocks <small>recommended</small> { #Setup.ID data-toc-label=\"Overriding blocks\" }\n\n" +
 		"Setext example {#setext-example}\n--------------\n\n" +
 		"> ## Nested { #setup }\n\n## Literal `{#not-an-id}`\n"
-	hs := allHeadings([]byte(source))
+	hs := AllHeadings([]byte(source))
 	var ids, titles []string
 	for _, h := range hs {
 		ids = append(ids, h.Slug)

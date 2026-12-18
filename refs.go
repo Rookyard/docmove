@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/Rookyard/docmove/internal/markdown"
 )
 
 const refsUsage = "Usage: docmove refs [--root DIR] [--routes FILE.json] FILE[#heading]\n"
@@ -97,13 +99,13 @@ func printRefs(out io.Writer, docs map[string][]byte, target, fragment string, r
 	for _, source := range slices.Sorted(maps.Keys(docs)) {
 		src := docs[source]
 		line, offset := 1, 0
-		for _, link := range linkSpans(src) {
+		for _, link := range markdown.LinkSpans(src) {
 			line += bytes.Count(src[offset:link.Start], []byte("\n"))
 			offset = link.Start
 			if link.Reference && strings.HasPrefix(link.Label, "^") {
 				continue
 			}
-			name, anchor, ok := resolve(source, link.Target, link.html)
+			name, anchor, ok := resolve(source, link.Target, link.IsHTML())
 			if !ok || name != target || (fragment != "" && anchor != fragment) {
 				continue
 			}

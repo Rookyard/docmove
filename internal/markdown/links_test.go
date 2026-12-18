@@ -1,4 +1,4 @@
-package main
+package markdown
 
 import (
 	"reflect"
@@ -21,7 +21,7 @@ func TestLinkSpans(t *testing.T) {
 		"reference target.md", "#now", "quoted.md", "item.md", "cells.md",
 	}
 	var got []string
-	for _, span := range linkSpans([]byte(src)) {
+	for _, span := range LinkSpans([]byte(src)) {
 		got = append(got, span.Target)
 		if src[span.Start:span.End] != span.Target {
 			t.Fatalf("wrong bytes at %d:%d for %q", span.Start, span.End, span.Target)
@@ -53,7 +53,7 @@ func TestLinkSpansSkipCodeAndComments(t *testing.T) {
 		"    [indented](ignored.md)\n    [indented-ref]: ignored.md\n\n" +
 		"Text <!-- [hidden](ignored.md) --> and [last](last.md).\n" +
 		"[not-a-definition]: ignored.md\n"
-	spans := linkSpans([]byte(src))
+	spans := LinkSpans([]byte(src))
 	if len(spans) != 3 || spans[0].Target != "pic.png" || spans[1].Target != "actual.md" || spans[2].Target != "last.md" {
 		t.Fatalf("unexpected spans: %+v", spans)
 	}
@@ -63,13 +63,13 @@ func TestReferenceUsesInOriginalDocument(t *testing.T) {
 	src := []byte("# Intro\n[label](direct.md) and not a [citation].\n\n## Moved\n![photo][label] [label][] [label].\n\n## Other\n\n[label]: photo.png\n")
 	start := strings.Index(string(src), "## Moved")
 	end := strings.Index(string(src), "## Other")
-	if !referenceUses(src, start, end) {
+	if !ReferenceUses(src, start, end) {
 		t.Fatal("references with definitions outside the range were missed")
 	}
-	if referenceUses(src, 0, start) || referenceUses(src, end, len(src)) {
+	if ReferenceUses(src, 0, start) || ReferenceUses(src, end, len(src)) {
 		t.Fatal("plain text, inline links, and definitions aren't reference uses")
 	}
-	if !hasReferenceUses(src) || hasReferenceUses(src[start:end]) {
+	if !ReferenceUses(src, 0, len(src)) || ReferenceUses(src[start:end], 0, end-start) {
 		t.Fatal("references should depend on actual definitions, not bracket syntax")
 	}
 }

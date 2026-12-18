@@ -1,4 +1,4 @@
-package main
+package markdown
 
 import (
 	"bytes"
@@ -11,7 +11,8 @@ import (
 	"github.com/yuin/goldmark/text"
 )
 
-type linkSpan struct {
+// LinkSpan identifies the byte range of a destination in Markdown or literal HTML.
+type LinkSpan struct {
 	Start, End int
 	Target     string
 	Reference  bool
@@ -20,9 +21,18 @@ type linkSpan struct {
 	quote      byte
 }
 
+// IsHTML reports whether this target came from a literal HTML attribute.
+func (s LinkSpan) IsHTML() bool { return s.html }
+
+// ParseDocument parses Markdown for callers walking the document tree.
+func ParseDocument(src []byte) ast.Node {
+	doc, _ := parseLinks(src)
+	return doc
+}
+
 type linkParser struct {
 	parser.InlineParser
-	spans map[ast.Node]linkSpan
+	spans map[ast.Node]LinkSpan
 }
 
 func (p *linkParser) CloseBlock(node ast.Node, r text.Reader, context parser.Context) {
@@ -60,16 +70,16 @@ func (p *linkParser) Parse(parent ast.Node, r text.Reader, context parser.Contex
 	return node
 }
 
-func definitionSpan(src []byte, node *ast.LinkReferenceDefinition) (linkSpan, bool) {
+func definitionSpan(src []byte, node *ast.LinkReferenceDefinition) (LinkSpan, bool) {
 	r := text.NewBlockReader(src, node.Lines())
 	r.SkipSpaces()
 	if r.Peek() != '[' {
-		return linkSpan{}, false
+		return LinkSpan{}, false
 	}
 	r.Advance(1)
 	_, closed := r.FindClosure('[', ']', text.FindClosureOptions{Newline: true, Advance: true})
 	if !closed || r.Peek() != ':' {
-		return linkSpan{}, false
+		return LinkSpan{}, false
 	}
 	r.Advance(1)
 	span, ok := makeLinkSpan(src, destinationStart(r), node.Destination)
@@ -90,16 +100,16 @@ func destinationStart(r text.Reader) int {
 	return pos.Start
 }
 
-func makeLinkSpan(src []byte, start int, destination []byte) (linkSpan, bool) {
+func makeLinkSpan(src []byte, start int, destination []byte) (LinkSpan, bool) {
 	end := start + len(destination)
 	if start < 0 || end > len(src) || !bytes.Equal(src[start:end], destination) {
-		return linkSpan{}, false
+		return LinkSpan{}, false
 	}
-	return linkSpan{Start: start, End: end, Target: string(destination)}, true
+	return LinkSpan{Start: start, End: end, Target: string(destination)}, true
 }
 
-func parseLinks(src []byte) (ast.Node, map[ast.Node]linkSpan) {
-	link := &linkParser{InlineParser: parser.NewLinkParser(), spans: make(map[ast.Node]linkSpan)}
+func parseLinks(src []byte) (ast.Node, map[ast.Node]LinkSpan) {
+	link := &linkParser{InlineParser: parser.NewLinkParser(), spans: make(map[ast.Node]LinkSpan)}
 	inlines := parser.DefaultInlineParsers()
 	for i, entry := range inlines {
 		if entry.Value == link.InlineParser {
@@ -119,9 +129,10 @@ func parseLinks(src []byte) (ast.Node, map[ast.Node]linkSpan) {
 	return md.Parser().Parse(text.NewReader(src)), link.spans
 }
 
-func linkSpans(src []byte) []linkSpan {
+// LinkSpans returns supported link, image, and definition destinations in source order.
+func LinkSpans(src []byte) []LinkSpan {
 	doc, parsed := parseLinks(src)
-	var spans []linkSpan
+	var spans []LinkSpan
 	ast.Walk(doc, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
 		if entering {
 			if span, ok := parsed[node]; ok {
@@ -144,11 +155,8 @@ func linkSpans(src []byte) []linkSpan {
 	return spans
 }
 
-func hasReferenceUses(src []byte) bool {
-	return referenceUses(src, 0, len(src))
-}
-
-func referenceUses(src []byte, start, end int) bool {
+// ReferenceUses reports whether a resolved reference occurs within the byte range.
+func ReferenceUses(src []byte, start, end int) bool {
 	doc, _ := parseLinks(src)
 	found := false
 	ast.Walk(doc, func(node ast.Node, entering bool) (ast.WalkStatus, error) {

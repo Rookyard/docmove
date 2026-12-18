@@ -1,4 +1,4 @@
-package main
+package markdown
 
 import (
 	"bytes"
@@ -14,7 +14,8 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
-type heading struct {
+// Heading describes a heading’s byte span, display title, and anchor.
+type Heading struct {
 	Start, End, Level int
 	Slug, Title       string
 	Explicit          bool
@@ -42,15 +43,17 @@ var headingParser = goldmark.New(
 	)),
 ).Parser()
 
-func headings(src []byte) []heading {
+// TopLevelHeadings returns headings outside block quotes, lists, and other containers.
+func TopLevelHeadings(src []byte) []Heading {
 	return readHeadings(src, true)
 }
 
-func allHeadings(src []byte) []heading {
+// AllHeadings includes headings nested in other blocks.
+func AllHeadings(src []byte) []Heading {
 	return readHeadings(src, false)
 }
 
-func readHeadings(src []byte, topLevel bool) []heading {
+func readHeadings(src []byte, topLevel bool) []Heading {
 	doc := headingParser.Parse(text.NewReader(src))
 	used := make(map[string]bool)
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
@@ -63,7 +66,7 @@ func readHeadings(src []byte, topLevel bool) []heading {
 		return ast.WalkContinue, nil
 	})
 	next := make(map[string]int)
-	var result []heading
+	var result []Heading
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		h, ok := n.(*ast.Heading)
 		if !ok || !entering {
@@ -73,7 +76,7 @@ func readHeadings(src []byte, topLevel bool) []heading {
 		id := explicitHeadingID(h)
 		slug := id
 		if id == "" {
-			base := headingSlug(title)
+			base := HeadingSlug(title)
 			slug = base
 			for used[slug] {
 				next[base]++
@@ -92,7 +95,7 @@ func readHeadings(src []byte, topLevel bool) []heading {
 			start = h.Lines().At(0).Start
 		}
 		start = bytes.LastIndexByte(src[:start], '\n') + 1
-		result = append(result, heading{start, line.Stop, h.Level, slug, title, id != ""})
+		result = append(result, Heading{start, line.Stop, h.Level, slug, title, id != ""})
 		return ast.WalkSkipChildren, nil
 	})
 	return result
@@ -104,7 +107,8 @@ func explicitHeadingID(h *ast.Heading) string {
 	return string(id)
 }
 
-func duplicateHeadingID(hs []heading) string {
+// DuplicateHeadingID returns an explicitly assigned ID used more than once.
+func DuplicateHeadingID(hs []Heading) string {
 	seen := make(map[string]bool)
 	for _, h := range hs {
 		if h.Explicit && seen[h.Slug] {
@@ -149,7 +153,8 @@ func headingTitle(h *ast.Heading, src []byte) string {
 	return strings.TrimSpace(title.String())
 }
 
-func headingSlug(title string) string {
+// HeadingSlug converts a title to an anchor before duplicate IDs are resolved.
+func HeadingSlug(title string) string {
 	var slug strings.Builder
 	for _, r := range title {
 		switch {

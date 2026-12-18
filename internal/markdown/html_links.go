@@ -1,4 +1,4 @@
-package main
+package markdown
 
 import (
 	"bytes"
@@ -11,12 +11,12 @@ import (
 var htmlLinkToken = regexp.MustCompile(`(?is)<!--.*?(?:-->|$)|<!\[CDATA\[.*?(?:\]\]>|$)|<\?.*?(?:\?>|$)|<![^>]*>|<(/?)([a-z][a-z0-9:-]*)((?:[\t\n\f\r ]+[^\t\n\f\r /<>"'=]+(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"[^"]*"|'[^']*'|[^\t\n\f\r <>"'=` + "\x60" + `]+))?)*[\t\n\f\r ]*)/?>`)
 var htmlLinkAttribute = regexp.MustCompile(`(?is)[\t\n\f\r ]+([^\t\n\f\r /<>"'=]+)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)"|'([^']*)'|([^\t\n\f\r <>"'=` + "\x60" + `]+)))?`)
 
-func htmlLinkSpans(src []byte, segments *text.Segments) []linkSpan {
+func htmlLinkSpans(src []byte, segments *text.Segments) []LinkSpan {
 	if segments.Len() == 0 {
 		return nil
 	}
 	first, last := segments.At(0).Start, segments.At(segments.Len()-1).Stop
-	var spans []linkSpan
+	var spans []LinkSpan
 	var rawElement string
 	for _, token := range htmlLinkToken.FindAllSubmatchIndex(src[first:last], -1) {
 		if token[4] < 0 {
@@ -56,7 +56,7 @@ func htmlLinkSpans(src []byte, segments *text.Segments) []linkSpan {
 					target := string(src[base+a : base+b])
 					value := strings.TrimSpace(target)
 					if !strings.HasPrefix(value, "{{") || !strings.HasSuffix(value, "}}") {
-						spans = append(spans, linkSpan{Start: base + a, End: base + b, Target: target, html: true, quote: quote})
+						spans = append(spans, LinkSpan{Start: base + a, End: base + b, Target: target, html: true, quote: quote})
 					}
 					break
 				}
@@ -67,7 +67,8 @@ func htmlLinkSpans(src []byte, segments *text.Segments) []linkSpan {
 	return spans
 }
 
-func (s linkSpan) replacement(value string) string {
+// Replacement escapes a rewritten target for the original link syntax.
+func (s LinkSpan) Replacement(value string) string {
 	if !s.html {
 		return value
 	}

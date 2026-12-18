@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/Rookyard/docmove/internal/markdown"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
@@ -67,7 +68,7 @@ func linkableTitles(files map[string][]byte) (map[rune][]linkableTitle, map[stri
 	for name, src := range files {
 		start := autolinkFrontMatterEnd(src)
 		page := false
-		for _, h := range headings(src) {
+		for _, h := range markdown.TopLevelHeadings(src) {
 			if h.Start < start {
 				continue
 			}

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Rookyard/docmove/internal/markdown"
 )
 
 func runRefactor(t *testing.T, root string, flags ...string) (int, string, string) {
@@ -34,7 +36,7 @@ func assertRefactorAbsent(t *testing.T, dir, name string) {
 
 func countRefactorPointers(src []byte, dest string) int {
 	count := 0
-	for _, link := range linkSpans(src) {
+	for _, link := range markdown.LinkSpans(src) {
 		file, _, _ := strings.Cut(strings.TrimPrefix(link.Target, "./"), "#")
 		if file == dest {
 			count++

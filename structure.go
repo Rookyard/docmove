@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Rookyard/docmove/internal/markdown"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/util"
 )
@@ -72,7 +73,7 @@ func moveSection(files map[string][]byte, source, slug, dest string) (map[string
 		return nil, nil, fmt.Errorf("%s: existing Markdown destination not found", dest)
 	}
 	h := structuralHeadings(data, true)
-	first := slices.IndexFunc(h, func(h heading) bool { return h.Slug == slug })
+	first := slices.IndexFunc(h, func(h markdown.Heading) bool { return h.Slug == slug })
 	if first < 0 || slug == "" {
 		return nil, nil, fmt.Errorf("%s: no heading #%s", source, slug)
 	}
@@ -107,7 +108,7 @@ func movableMarkup(src []byte, start, end int) error {
 	if unsupportedSection(src[start:end]) {
 		return fmt.Errorf("cannot move HTML or footnotes; convert or move that markup first")
 	}
-	doc, _ := parseLinks(src)
+	doc := markdown.ParseDocument(src)
 	var reference bool
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering || n.Pos() < start || n.Pos() >= end {
@@ -141,9 +142,14 @@ func structureReference(n ast.Node) bool {
 	}
 }
 
-func structuralHeadings(data []byte, topLevel bool) []heading {
+func structuralHeadings(data []byte, topLevel bool) []markdown.Heading {
 	skip := autolinkFrontMatterEnd(data)
-	h := readHeadings(data[skip:], topLevel)
+	var h []markdown.Heading
+	if topLevel {
+		h = markdown.TopLevelHeadings(data[skip:])
+	} else {
+		h = markdown.AllHeadings(data[skip:])
+	}
 	for i := range h {
 		h[i].Start += skip
 		h[i].End += skip
@@ -155,14 +161,14 @@ func rewriteStructure(files map[string][]byte, layout map[string][]docPart, cons
 	output := make(map[string][]byte, len(layout))
 	placements := make(map[string][]docPlacement)
 	anchors := make(map[anchor]anchor)
-	oldHeadings := make(map[string][]heading)
+	oldHeadings := make(map[string][]markdown.Heading)
 	for _, to := range structuralNames(layout) {
 		var joined []byte
 		var kinds []ast.NodeKind
 		var appended []docPlacement
 		type placedHeading struct {
 			from string
-			old  heading
+			old  markdown.Heading
 		}
 		var expected []placedHeading
 		for _, p := range layout[to] {
@@ -177,11 +183,11 @@ func rewriteStructure(files map[string][]byte, layout map[string][]docPart, cons
 			if p.file != to {
 				appended = append(appended, placement)
 			}
-			partDoc, _ := parseLinks(data)
+			partDoc := markdown.ParseDocument(data)
 			kinds = append(kinds, structuralBlocks(partDoc)...)
 			if _, read := oldHeadings[p.file]; !read {
 				hs := structuralHeadings(files[p.file], false)
-				if id := duplicateHeadingID(hs); id != "" {
+				if id := markdown.DuplicateHeadingID(hs); id != "" {
 					return nil, nil, fmt.Errorf("%s: ambiguous heading #%s occurs more than once", p.file, id)
 				}
 				oldHeadings[p.file] = hs
@@ -193,10 +199,10 @@ func rewriteStructure(files map[string][]byte, layout map[string][]docPart, cons
 			}
 		}
 		final := structuralHeadings(joined, false)
-		if id := duplicateHeadingID(final); id != "" {
+		if id := markdown.DuplicateHeadingID(final); id != "" {
 			return nil, nil, fmt.Errorf("%s: joining the sections would duplicate heading #%s", to, id)
 		}
-		joinedDoc, _ := parseLinks(joined)
+		joinedDoc := markdown.ParseDocument(joined)
 		if len(final) != len(expected) || !slices.Equal(kinds, structuralBlocks(joinedDoc)) {
 			return nil, nil, fmt.Errorf("%s: joining the sections would change the Markdown structure", to)
 		}
@@ -215,7 +221,7 @@ func rewriteStructure(files map[string][]byte, layout map[string][]docPart, cons
 		}
 		var customIDs map[string]bool
 		if original := files[to]; len(appended) != 0 && bytes.ContainsRune(original, '<') {
-			customIDs = checkAnchors(original[autolinkFrontMatterEnd(original):])
+			customIDs = markdown.AnchorIDs(original[autolinkFrontMatterEnd(original):])
 			for _, h := range oldHeadings[to] {
 				delete(customIDs, h.Slug)
 			}
@@ -245,7 +251,7 @@ func rewriteStructure(files map[string][]byte, layout map[string][]docPart, cons
 	for _, from := range structuralNames(files) {
 		src := files[from]
 		metadataEnd := autolinkFrontMatterEnd(src)
-		for _, l := range linkSpans(src) {
+		for _, l := range markdown.LinkSpans(src) {
 			if l.Start < metadataEnd {
 				continue
 			}
@@ -269,7 +275,7 @@ func rewriteStructure(files map[string][]byte, layout map[string][]docPart, cons
 				warnings = append(warnings, fmt.Sprintf("%s:%d: %s", from, line, warning))
 			}
 			if next != l.Target {
-				edits[to] = append(edits[to], replacement{l.Start + offset, l.End + offset, l.replacement(next)})
+				edits[to] = append(edits[to], replacement{l.Start + offset, l.End + offset, l.Replacement(next)})
 			}
 		}
 	}

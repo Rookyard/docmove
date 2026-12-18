@@ -14,6 +14,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/Rookyard/docmove/internal/markdown"
 	"github.com/yuin/goldmark/util"
 )
 
@@ -264,7 +265,7 @@ func (m fileMove) run(stdout, stderr io.Writer) error {
 		if mdxPath(m.to) {
 			return fmt.Errorf("cannot move a file to MDX path %q: Docmove does not check or rewrite MDX links", m.to)
 		}
-		if markdown(m.from) != markdown(m.to) {
+		if isMarkdown(m.from) != isMarkdown(m.to) {
 			return errors.New("cannot change a file between Markdown and a non-Markdown extension")
 		}
 	}
@@ -357,7 +358,7 @@ func (m fileMove) moveLinksWithRoutes(files map[string][]byte, routes siteRoutes
 	for _, name := range names {
 		src := files[name]
 		var edits []replacement
-		for _, l := range linkSpans(src) {
+		for _, l := range markdown.LinkSpans(src) {
 			if _, mapped := routes.mapped(l.Target); mapped {
 				continue
 			}
@@ -366,7 +367,7 @@ func (m fileMove) moveLinksWithRoutes(files map[string][]byte, routes siteRoutes
 				warnings = append(warnings, fmt.Sprintf("%s:%d: %v", name, bytes.Count(src[:l.Start], []byte("\n"))+1, err))
 			}
 			if next != l.Target {
-				edits = append(edits, replacement{l.Start, l.End, l.replacement(next)})
+				edits = append(edits, replacement{l.Start, l.End, l.Replacement(next)})
 			}
 		}
 		if len(edits) > 0 {

@@ -15,8 +15,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/text"
+	"github.com/Rookyard/docmove/internal/markdown"
 	"github.com/yuin/goldmark/util"
 )
 
@@ -169,7 +168,7 @@ func checkDocsWithRoutes(files map[string][]byte, lookup func(string) pathCheck,
 	for _, name := range names {
 		src := files[name]
 		line, offset := 1, 0
-		for _, link := range linkSpans(src) {
+		for _, link := range markdown.LinkSpans(src) {
 			line += bytes.Count(src[offset:link.Start], []byte("\n"))
 			offset = link.Start
 			if link.Reference && strings.HasPrefix(link.Label, "^") {
@@ -192,19 +191,19 @@ func checkDocsWithRoutes(files map[string][]byte, lookup func(string) pathCheck,
 				state = lookup(target)
 				paths[target] = state
 			}
-			targetSrc, markdown := files[target]
+			targetSrc, isMarkdownPage := files[target]
 			finding := checkFinding{source: name, target: target, fragment: fragment, raw: link.Target, line: line}
 			switch {
 			case state.err != nil:
 				finding.err = state.err
 				findings = append(findings, finding)
-			case state.missing || directory && state.file || isRoute && !markdown:
+			case state.missing || directory && state.file || isRoute && !isMarkdownPage:
 				finding.missingPath = true
 				findings = append(findings, finding)
-			case fragment != "" && markdown:
+			case fragment != "" && isMarkdownPage:
 				ids, indexed := anchors[target]
 				if !indexed {
-					ids = checkAnchors(targetSrc)
+					ids = markdown.AnchorIDs(targetSrc)
 					anchors[target] = ids
 				}
 				if !ids[fragment] {
@@ -273,41 +272,4 @@ func checkPath(root *os.Root, name string) pathCheck {
 		}
 	}
 	return pathCheck{}
-}
-
-var anchorTag = regexp.MustCompile(`(?i)<([a-z][a-z0-9:-]*)([^<>]*)>`)
-var anchorAttribute = regexp.MustCompile(`(?i)\s(id|name)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'=<>]+))`)
-
-func checkAnchors(src []byte) map[string]bool {
-	ids := make(map[string]bool)
-	for _, h := range allHeadings(src) {
-		ids[h.Slug] = true
-	}
-	doc := headingParser.Parse(text.NewReader(src))
-	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
-		if !entering {
-			return ast.WalkContinue, nil
-		}
-		var markup []byte
-		switch n := n.(type) {
-		case *ast.RawHTML:
-			markup = n.Segments.Value(src)
-		case *ast.HTMLBlock:
-			markup = n.Lines().Value(src)
-		}
-		for _, tag := range anchorTag.FindAllSubmatch(markup, -1) {
-			for _, attr := range anchorAttribute.FindAllSubmatch(tag[2], -1) {
-				if bytes.EqualFold(attr[1], []byte("name")) && !bytes.EqualFold(tag[1], []byte("a")) {
-					continue
-				}
-				for _, value := range attr[2:] {
-					if len(value) != 0 {
-						ids[string(util.ResolveEntityNames(util.ResolveNumericReferences(value)))] = true
-					}
-				}
-			}
-		}
-		return ast.WalkContinue, nil
-	})
-	return ids
 }

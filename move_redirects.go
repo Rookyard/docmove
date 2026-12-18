@@ -47,7 +47,7 @@ func (m fileMove) planRedirects(root *os.Root, entries []moveEntry) (*redirectCh
 
 	var targets []string
 	for _, entry := range entries {
-		if !entry.info.Mode().IsRegular() || !markdown(entry.name) {
+		if !entry.info.Mode().IsRegular() || !isMarkdown(entry.name) {
 			continue
 		}
 		next := m.rebase(entry.name)
@@ -108,7 +108,7 @@ func readRedirects(data []byte) (map[string]string, error) {
 		if err := dec.Decode(&target); err != nil {
 			return nil, fmt.Errorf("invalid destination for %q: %w", source, err)
 		}
-		if !movePath(source) || !markdown(source) || !movePath(target) || !markdown(target) {
+		if !movePath(source) || !isMarkdown(source) || !movePath(target) || !isMarkdown(target) {
 			return nil, fmt.Errorf("redirect %q → %q must use root-relative Markdown paths", source, target)
 		}
 		if _, exists := rules[source]; exists {

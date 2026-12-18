@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Rookyard/docmove/internal/markdown"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/util"
 )
@@ -19,7 +20,7 @@ type refactorMove struct {
 }
 
 type sectionCandidate struct {
-	heading
+	markdown.Heading
 	end, lines, words int
 	preferred         bool
 }
@@ -97,7 +98,7 @@ func chooseRefactor(files map[string][]byte, checkDest func(string) error, plan 
 }
 
 func refactorCandidates(src []byte) []sectionCandidate {
-	sections := headings(src)
+	sections := markdown.TopLevelHeadings(src)
 	if len(sections) < 2 {
 		return nil
 	}
@@ -119,14 +120,14 @@ func refactorCandidates(src []byte) []sectionCandidate {
 	}
 
 	names := make(map[string]int)
-	for _, h := range allHeadings(src) {
-		names[headingSlug(h.Title)]++
+	for _, h := range markdown.AllHeadings(src) {
+		names[markdown.HeadingSlug(h.Title)]++
 	}
 
 	var candidates []sectionCandidate
 	for i := first; i < len(sections); i++ {
 		h := sections[i]
-		base := headingSlug(h.Title)
+		base := markdown.HeadingSlug(h.Title)
 		if h.Level != level || names[base] != 1 || !autoSlug(h.Slug) || reservedTopic(base) {
 			continue
 		}
@@ -173,7 +174,7 @@ func unsupportedSection(src []byte) bool {
 	if bytes.Contains(src, []byte("[^")) {
 		return true
 	}
-	root, _ := parseLinks(src)
+	root := markdown.ParseDocument(src)
 	found := false
 	_ = ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if entering && (n.Kind() == ast.KindHTMLBlock || n.Kind() == ast.KindRawHTML) {
@@ -186,7 +187,7 @@ func unsupportedSection(src []byte) bool {
 }
 
 func readmeLinksTo(src []byte, dest string) bool {
-	root, _ := parseLinks(src)
+	root := markdown.ParseDocument(src)
 	found := false
 	_ = ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		link, ok := n.(*ast.Link)
@@ -209,7 +210,7 @@ var readmeLabel = strings.NewReplacer("\\", "\\\\", "[", "\\[", "]", "\\]", "`",
 func addReadmePointer(src []byte, title, dest string) []byte {
 	// Put the pointer after the introduction without creating another heading.
 	at := len(src)
-	for i, h := range headings(src) {
+	for i, h := range markdown.TopLevelHeadings(src) {
 		if i != 0 || h.Level != 1 {
 			at = h.Start
 			break

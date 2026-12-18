@@ -72,7 +72,7 @@ func decodeSiteRoutes(data []byte) (siteRoutes, error) {
 		if err := d.Decode(&target); err != nil {
 			return nil, fmt.Errorf("%q: %w", value, err)
 		}
-		if !movePath(target) || !markdown(target) {
+		if !movePath(target) || !isMarkdown(target) {
 			return nil, fmt.Errorf("%q: expected a repository-relative Markdown file, got %q", value, target)
 		}
 		route := routeKey(u)

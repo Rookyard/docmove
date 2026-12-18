@@ -187,7 +187,7 @@ func parse(args []string) (command, error) {
 	return cmd, nil
 }
 
-func markdown(name string) bool {
+func isMarkdown(name string) bool {
 	ext := filepath.Ext(name)
 	return strings.EqualFold(ext, ".md") || strings.EqualFold(ext, ".markdown")
 }
@@ -198,7 +198,7 @@ func skipPath(name string) bool {
 
 func docPath(name string) bool {
 	if name == "." || !fs.ValidPath(name) || !filepath.IsLocal(filepath.FromSlash(name)) ||
-		!markdown(name) || strings.ContainsAny(name, "\\:") || strings.ContainsFunc(name, unicode.IsControl) {
+		!isMarkdown(name) || strings.ContainsAny(name, "\\:") || strings.ContainsFunc(name, unicode.IsControl) {
 		return false
 	}
 	for _, part := range strings.Split(name, "/") {
